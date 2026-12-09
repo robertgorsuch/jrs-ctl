@@ -16,6 +16,7 @@ import com.jaspersoft.jrsctl.jrs.api.JrsUnreachableException;
 import com.jaspersoft.jrsctl.jrs.api.ServerIdentity;
 import com.jaspersoft.jrsctl.jrs.rest.RestException;
 import com.jaspersoft.jrsctl.ops.customizations.DefaultCustomizationOperations;
+import com.jaspersoft.jrsctl.ops.hotfix.HotfixPaths;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -34,7 +35,9 @@ import java.util.Optional;
  * SUPERSEDED} so their apply plan can record them afresh) and restores that state on compensation;
  * {@code plan-customization-reapply} copies a customized file over the new one only when the new
  * file still equals the registered original, snapshots the new file first, and otherwise reports a
- * CONFLICT with a unified diff and never blind-copies.
+ * CONFLICT with a unified diff and never blind-copies. With {@code --tomcat-dir} it reconciles the
+ * copy in the target Tomcat of each file registered under the source Tomcat (issue #384) and leaves
+ * the source copy as it is.
  */
 final class ReconcileSteps {
 
@@ -206,13 +209,23 @@ final class ReconcileSteps {
       int conflicts = 0;
       for (Customization c : registered) {
         ctx.cancel().checkpoint();
-        Path file = c.path().toAbsolutePath().normalize();
+        Path registeredPath = c.path().toAbsolutePath().normalize();
+        // issue #384: the file to reconcile is the one in the Tomcat the upgraded server runs in
+        Path file = upgradedCopyOf(registeredPath);
+        if (!file.equals(registeredPath)) {
+          Logs.info(
+              rt,
+              ctx,
+              out,
+              this,
+              registeredPath + ": registered in the source Tomcat; reconciled as " + file);
+        }
         Optional<Snapshot> snapshot;
         try {
           snapshot =
               rt.snapshots()
                   .find(
-                      DefaultCustomizationOperations.runIdFor(file),
+                      DefaultCustomizationOperations.runIdFor(registeredPath),
                       DefaultCustomizationOperations.STEP);
           if (snapshot.isPresent()) {
             rt.snapshots().verify(snapshot.get());
@@ -299,7 +312,7 @@ final class ReconcileSteps {
         try {
           Snapshot before =
               rt.snapshots()
-                  .create(ctx.runId(), REAPPLY_SNAPSHOT, autoApply, in.paths().commonBase());
+                  .create(ctx.runId(), REAPPLY_SNAPSHOT, autoApply, snapshotBase(autoApply));
           for (int i = 0; i < autoApply.size(); i++) {
             ctx.cancel().checkpoint();
             copyOver(sources.get(i), autoApply.get(i));
@@ -338,6 +351,35 @@ final class ReconcileSteps {
               + conflicts
               + " conflict(s) left for the operator");
       return StepResult.ok();
+    }
+
+    /**
+     * The copy of {@code registered} the upgraded server reads. With {@code --tomcat-dir} a file
+     * registered under the source Tomcat maps to the same relative path under the target Tomcat
+     * (the upgrade leaves the source untouched); any other file is shared by both and stays put.
+     */
+    private Path upgradedCopyOf(Path registered) {
+      Path source = in.tomcatDir().toAbsolutePath().normalize();
+      Path target = in.hostTomcatDir();
+      if (source.equals(target) || !registered.startsWith(source)) {
+        return registered;
+      }
+      return target.resolve(source.relativize(registered)).normalize();
+    }
+
+    /** The configured snapshot base, widened to hold files mapped into {@code --tomcat-dir}. */
+    private Path snapshotBase(List<Path> files) {
+      Path base = in.paths().commonBase();
+      if (files.stream().allMatch(f -> f.startsWith(base))) {
+        return base;
+      }
+      List<Path> all = new ArrayList<>(files);
+      all.add(base);
+      return HotfixPaths.commonAncestor(all)
+          .orElseThrow(
+              () ->
+                  new IllegalStateException(
+                      "the files to re-apply share no common root with " + base));
     }
 
     private void copyOver(Path source, Path target) throws IOException {
