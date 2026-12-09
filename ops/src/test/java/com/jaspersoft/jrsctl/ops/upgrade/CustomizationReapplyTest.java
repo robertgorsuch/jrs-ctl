@@ -154,6 +154,84 @@ class CustomizationReapplyTest {
     }
   }
 
+  private static Step reapplyStepWithNewTomcat(UpgradeFixture f) {
+    return UpgradeFixture.step(
+        f.ops().planUpgrade(UpgradePlanTest.withNewTomcat(f)), "plan-customization-reapply");
+  }
+
+  private static Path newTomcatCopy(UpgradeFixture f) {
+    return f.newTomcatDir
+        .resolve("webapps")
+        .resolve(f.webappName)
+        .resolve("WEB-INF")
+        .resolve("classes")
+        .resolve("custom.properties");
+  }
+
+  @Test
+  void should_reapply_to_the_new_tomcat_copy_when_tomcat_dir_is_given() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      Path registered = registerCustomized(f);
+      Path upgraded = newTomcatCopy(f);
+      UpgradeFixture.write(upgraded, ORIGINAL);
+      Step step = reapplyStepWithNewTomcat(f);
+      Context ctx = f.ctx("r-cust-host-1");
+
+      StepResult result = step.execute(ctx, f.events::add);
+
+      assertThat(result).as(String.join("\n", f.logs())).isInstanceOf(StepResult.Ok.class);
+      assertThat(UpgradeFixture.read(upgraded)).isEqualTo(CUSTOMIZED);
+      assertThat(UpgradeFixture.read(registered))
+          .as("the source Tomcat is left as it is")
+          .isEqualTo(CUSTOMIZED);
+      assertThat(f.logs()).anyMatch(m -> m.contains("reconciled as " + upgraded));
+      assertThat(f.logs()).noneMatch(m -> m.contains("already in place"));
+
+      assertThat(step.compensate(ctx, f.events::add)).isInstanceOf(StepResult.Ok.class);
+      assertThat(UpgradeFixture.read(upgraded))
+          .as("compensation restores the new Tomcat's file")
+          .isEqualTo(ORIGINAL);
+    }
+  }
+
+  @Test
+  void should_report_conflict_on_the_new_tomcat_copy_when_the_vendor_changed_it() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      registerCustomized(f);
+      Path upgraded = newTomcatCopy(f);
+      UpgradeFixture.write(upgraded, UPGRADED);
+      Step step = reapplyStepWithNewTomcat(f);
+
+      StepResult result = step.execute(f.ctx("r-cust-host-2"), f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Ok.class);
+      assertThat(UpgradeFixture.read(upgraded)).as("never blind-copied").isEqualTo(UPGRADED);
+      assertThat(f.logs())
+          .as("issue #384: the unchanged source copy must not read as already in place")
+          .noneMatch(m -> m.contains("already in place"))
+          .anyMatch(m -> m.startsWith("CONFLICT ") && m.contains(upgraded.toString()))
+          .anyMatch(m -> m.contains("+d=4"));
+    }
+  }
+
+  @Test
+  void should_report_conflict_when_the_new_tomcat_has_no_copy() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      registerCustomized(f);
+      Step step = reapplyStepWithNewTomcat(f);
+
+      StepResult result = step.execute(f.ctx("r-cust-host-3"), f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Ok.class);
+      assertThat(f.logs())
+          .anyMatch(
+              m ->
+                  m.startsWith("CONFLICT ")
+                      && m.contains(newTomcatCopy(f).toString())
+                      && m.contains("absent after the upgrade"));
+    }
+  }
+
   @Test
   void should_report_conflict_when_the_file_vanished_after_the_upgrade() throws Exception {
     try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
