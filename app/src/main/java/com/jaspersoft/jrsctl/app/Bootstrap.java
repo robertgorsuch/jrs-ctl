@@ -144,6 +144,12 @@ final class Bootstrap implements AutoCloseable {
   static void createHome(Platform platform, JrsctlHome home) {
     java.nio.file.Path root = home.root();
     if (java.nio.file.Files.isDirectory(root)) {
+      // The log file's folder is created by logback before this runs, so a home that did not exist
+      // when the process started exists now with inherited permissions: harden it (#392).
+      if (LogFile.wasMissingAtStart(root)) {
+        LogFile.clearMissingAtStart();
+        hardenHome(platform, root);
+      }
       return;
     }
     if (java.nio.file.Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
@@ -164,20 +170,30 @@ final class Bootstrap implements AutoCloseable {
                 java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")));
       } else {
         java.nio.file.Files.createDirectories(root);
-        if (platform.os() == Platform.OsFamily.WINDOWS) {
-          try {
-            OwnerOnlyFiles.restrictDirectoryToOwner(platform, root);
-          } catch (java.io.IOException e) {
-            LOG.warn(
-                "created {} but could not make it private to its owner: {}; restrict it with"
-                    + " icacls before storing secrets there",
-                root,
-                e.getMessage());
-          }
-        }
+        hardenHome(platform, root);
       }
     } catch (java.io.IOException e) {
       LOG.debug("cannot create {}: {}", root, e.getMessage());
+    }
+  }
+
+  /**
+   * Makes an existing home private to its owner: mode 0700 on Linux, a protected ACL on Windows.
+   */
+  private static void hardenHome(Platform platform, java.nio.file.Path root) {
+    try {
+      if (platform.os() == Platform.OsFamily.LINUX) {
+        java.nio.file.Files.setPosixFilePermissions(
+            root, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+      } else if (platform.os() == Platform.OsFamily.WINDOWS) {
+        OwnerOnlyFiles.restrictDirectoryToOwner(platform, root);
+      }
+    } catch (java.io.IOException | UnsupportedOperationException e) {
+      LOG.warn(
+          "created {} but could not make it private to its owner: {}; restrict it before storing"
+              + " secrets there",
+          root,
+          e.getMessage());
     }
   }
 

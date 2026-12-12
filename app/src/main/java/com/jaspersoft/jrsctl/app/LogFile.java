@@ -27,7 +27,26 @@ public final class LogFile {
    */
   static final String CONSOLE_LEVEL_PROPERTY = "jrsctl.log.console";
 
+  /**
+   * The home this process found missing when it fixed the log location. Logback creates {@code
+   * <home>/logs} on its first line, before {@link Bootstrap} runs, so by then the home exists with
+   * inherited permissions; {@link Bootstrap#createHome} uses this to harden it anyway (GA review
+   * #392).
+   */
+  private static volatile Path missingAtStart;
+
   private LogFile() {}
+
+  /** True when {@code root} did not exist when the log location was fixed. */
+  static boolean wasMissingAtStart(Path root) {
+    Path m = missingAtStart;
+    return m != null && m.toAbsolutePath().normalize().equals(root.toAbsolutePath().normalize());
+  }
+
+  /** Forgets the record once the home has been hardened. */
+  static void clearMissingAtStart() {
+    missingAtStart = null;
+  }
 
   static void configure(String[] args, Map<String, String> env) {
     if (System.getProperty(CONSOLE_LEVEL_PROPERTY) == null) {
@@ -41,6 +60,9 @@ public final class LogFile {
       // #351: Bootstrap refuses this home with exit 2; a log under it would only make logback
       // print its own failure first, so the log stays at logback's default in java.io.tmpdir
       return;
+    }
+    if (missingAtStart == null && !Files.exists(home, LinkOption.NOFOLLOW_LINKS)) {
+      missingAtStart = home;
     }
     System.setProperty(PROPERTY, home.resolve("logs").resolve("jrsctl.log").toString());
   }
