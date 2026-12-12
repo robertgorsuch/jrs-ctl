@@ -529,7 +529,14 @@ public final class Runner {
       Instant started = now();
       StepResult result;
       try {
-        result = step.compensate(ctx, sink);
+        // A compensation must not inherit the run's cancelled token: after Ctrl-C every wait and
+        // checkpoint inside it would abort at once and the rollback would never finish (GA review
+        // #391). It gets a fresh token; the shutdown guard's grace period bounds how long it may
+        // run.
+        Context compensationCtx =
+            new Context(
+                ctx.runId(), ctx.home(), ctx.platform(), new CancellationToken(), ctx.services());
+        result = step.compensate(compensationCtx, sink);
       } catch (RuntimeException e) {
         result =
             StepResult.failed(
