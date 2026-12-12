@@ -41,7 +41,7 @@ public final class RestJrsAdapterFactory implements JrsAdapterFactory {
     Supplier<Secret> password = new Once(secrets, auth.passwordRef().get(), redactor);
     switch (auth.mode()) {
       case BASIC -> client.useBasic(username, password);
-      case TOKEN -> client.useToken(password, Config.TokenLocation.QUERY);
+      case TOKEN -> client.useToken(password, auth.tokenLocation());
       case FORM -> {
         // the adapter logs in lazily before the first authenticated call
       }
