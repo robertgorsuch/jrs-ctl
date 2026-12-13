@@ -21,6 +21,14 @@ final class Failures {
             cause, List.copyOf(affected), List.of(), List.copyOf(backups), nextAction));
   }
 
+  /** A failure the Runner must not compensate: the next action belongs to the operator. */
+  static StepResult fatal(
+      String cause, String nextAction, List<Path> affected, List<Path> backups) {
+    return StepResult.failed(
+        new StepFailure.Fatal(
+            cause, List.copyOf(affected), List.of(), List.copyOf(backups), nextAction));
+  }
+
   static String describe(Exception e) {
     String msg = e.getMessage();
     return msg == null || msg.isBlank()

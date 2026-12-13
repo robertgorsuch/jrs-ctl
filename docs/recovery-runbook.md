@@ -126,11 +126,13 @@ elevated (administrator) prompt on Windows, root or a polkit or sudo rule on Lin
 ## "js-upgrade-... was started in run <id> and never reported back"
 
 The vendor upgrade script was launched and the process died before it reported an exit code, so
-jrsctl cannot tell whether the repository database was migrated. Read the buildomatic log under
-the target package. If the upgrade did not run, delete the attempt marker the message names and
-resume; if it did, `jrsctl upgrade rollback <id> --to-point B`. With `--mode samedb` the database
-migration is not undone by jrsctl: restore the database from the backup you confirmed with
-`--db-backup-confirmed` before rolling the files back.
+jrsctl cannot tell whether the repository database was migrated, so it closes the run as failed
+and does not roll anything back or restart the old server (a rollback would start the old server
+over a database the script may already have changed). The run cannot be resumed. Read the
+buildomatic log under the target package. With `--mode samedb`, if the script ran, restore the
+database from the backup you confirmed with `--db-backup-confirmed` first; jrsctl does not undo
+the migration. With `--mode newdb`, make sure the old database still exists. Then
+`jrsctl upgrade rollback <id> --to-point B` puts the files back and starts the old server.
 
 ## "passphrase does not unlock secrets.enc on this machine"
 
