@@ -129,6 +129,27 @@ class HotfixCommandTest {
     assertThat(audits(home)).contains("hotfix.apply.allow-unsigned");
   }
 
+  /** GA review group 25: with --json standard output holds JSON documents and nothing else. */
+  @Test
+  void should_keep_standard_output_json_when_an_official_package_is_applied_with_json()
+      throws Exception {
+    fake.official = true;
+    fake.signatureValid = false;
+
+    InitCommandTest.Run allowed = apply("--yes", "--allow-unsigned", "--json");
+    InitCommandTest.Run refused = apply("--yes", "--json");
+
+    assertThat(allowed.code()).as(allowed.err()).isZero();
+    for (String line : allowed.out().strip().lines().toList()) {
+      assertThat(Json.mapper().readTree(line)).as(line).isNotNull();
+    }
+    assertThat(allowed.err()).contains("Official Jaspersoft package");
+    assertThat(refused.code()).isEqualTo(ExitCodes.SIGNATURE_FAILED);
+    JsonNode error = Json.mapper().readTree(refused.out()).get("error");
+    assertThat(error.get("exitCode").asInt()).isEqualTo(ExitCodes.SIGNATURE_FAILED);
+    assertThat(error.get("remediation").asText()).contains("--allow-unsigned");
+  }
+
   /** Field test 2, H2, H3: the customer path comes first and never mentions manifests or keys. */
   @Test
   void should_lead_the_hotfix_help_with_the_official_package_path() {
