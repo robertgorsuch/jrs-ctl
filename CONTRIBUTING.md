@@ -212,5 +212,5 @@ each dual licence in use. `Phase0SkeletonTest` fails when any document names a d
 ## Code of conduct
 
 `CODE_OF_CONDUCT.md` (Contributor Covenant 2.0) applies to every issue, pull request and
-discussion. Reports of unacceptable behaviour go to the maintainer at gorsuchrobert@gmail.com, the
-address named in that file, never to a public issue.
+discussion. Reports of unacceptable behaviour go to the address named in that file, never to a
+public issue.
