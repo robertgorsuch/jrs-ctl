@@ -100,6 +100,7 @@ final class WriteSidecar implements Step {
                   sha256,
                   strategy)
               .withJobs(jobs(adapter, identity));
+      RunFiles.keepPrevious(ctx, "sidecar", target);
       Sidecar.write(target, sidecar);
       Logs.info(
           out,
@@ -151,7 +152,7 @@ final class WriteSidecar implements Step {
   @Override
   public StepResult compensate(Context ctx, EventSink out) {
     try {
-      RunFiles.delete(file());
+      RunFiles.undoWrite(ctx, "sidecar", file());
       return StepResult.ok();
     } catch (IOException e) {
       return Failures.recoverable(

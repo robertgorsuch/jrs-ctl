@@ -427,7 +427,8 @@ class RestStrategyExportTest {
   }
 
   @Test
-  void should_delete_partial_and_final_file_when_download_step_compensates() throws IOException {
+  void should_delete_the_partial_and_keep_an_earlier_archive_when_download_step_compensates()
+      throws IOException {
     Files.createDirectories(output.getParent());
     Files.writeString(output, "archive");
     Files.writeString(RunFiles.partOf(output), "partial");
@@ -437,7 +438,8 @@ class RestStrategyExportTest {
         download.compensate(fx.context(rest.config, rest.adapter), EventSink.discard());
 
     assertThat(result).isInstanceOf(StepResult.Ok.class);
-    assertThat(Files.exists(output)).isFalse();
+    // the archive was there before this run wrote anything: not this run's to delete (group 20)
+    assertThat(output).hasContent("archive");
     assertThat(Files.exists(RunFiles.partOf(output))).isFalse();
   }
 }

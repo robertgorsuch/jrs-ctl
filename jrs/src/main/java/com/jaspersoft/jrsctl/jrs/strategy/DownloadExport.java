@@ -113,6 +113,7 @@ final class DownloadExport implements Step {
             List.of(part),
             "check the export task on the server and run the export again");
       }
+      RunFiles.keepPrevious(ctx, "export", output);
       RunFiles.replace(part, output);
       Logs.info(out, ctx, this, "downloaded " + size + " bytes to " + output);
       return StepResult.ok();
@@ -146,7 +147,7 @@ final class DownloadExport implements Step {
     Path part = RunFiles.partOf(output);
     try {
       RunFiles.delete(part);
-      RunFiles.delete(output);
+      RunFiles.undoWrite(ctx, "export", output);
       return StepResult.ok();
     } catch (IOException e) {
       return Failures.recoverable(
