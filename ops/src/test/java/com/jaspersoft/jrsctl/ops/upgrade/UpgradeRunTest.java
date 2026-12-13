@@ -9,6 +9,7 @@ import com.jaspersoft.jrsctl.core.engine.CheckResult;
 import com.jaspersoft.jrsctl.core.engine.Plan;
 import com.jaspersoft.jrsctl.core.engine.RunOptions;
 import com.jaspersoft.jrsctl.core.engine.RunOutcome;
+import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.platform.Trees;
 import com.jaspersoft.jrsctl.core.snapshot.Snapshot;
 import com.jaspersoft.jrsctl.core.snapshot.SnapshotStore;
@@ -1105,6 +1106,29 @@ class UpgradeRunTest {
       assertThat(((RunOutcome.PrecheckFailed) outcome).stepId()).isEqualTo("doctor");
       assertThat(((RunOutcome.PrecheckFailed) outcome).message()).contains("permissions");
       assertThat(Files.exists(SnapshotSet.of(f.fake.home, "r-up-5", f.os).dir())).isFalse();
+    }
+  }
+
+  /**
+   * GA review group 17: after the vendor step the server answers as the target version, so judging
+   * the stored upgrade again said "9.0.0 -> 9.0.0 is not supported" and no recovery could rebuild
+   * the plan. The rebuild for recovery is not judged against the live server.
+   */
+  @Test
+  void should_rebuild_the_same_plan_for_recovery_when_the_server_already_runs_the_target()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Plan plan = f.ops().planUpgrade(newdb(f));
+      assertThat(f.run(plan, "r-up-rec", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      f.reloadServices();
+
+      assertThatThrownBy(() -> f.ops().planUpgrade(newdb(f))).isInstanceOf(UpgradeException.class);
+      Plan rebuilt = f.ops().rebuildUpgrade(newdb(f));
+
+      assertThat(rebuilt.steps().stream().map(Step::id).toList())
+          .isEqualTo(plan.steps().stream().map(Step::id).toList());
     }
   }
 }

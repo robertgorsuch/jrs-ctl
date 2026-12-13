@@ -6,6 +6,7 @@ import com.jaspersoft.jrsctl.core.engine.Plan;
 import com.jaspersoft.jrsctl.core.engine.RunIds;
 import com.jaspersoft.jrsctl.core.engine.RunLock;
 import com.jaspersoft.jrsctl.core.engine.RunRecord;
+import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.Transition;
 import com.jaspersoft.jrsctl.core.json.Json;
 import com.jaspersoft.jrsctl.core.redact.Redactor;
@@ -606,9 +607,28 @@ final class RunsCommand implements Runnable {
                   () -> RepositoryOps.open(services),
                   () -> PasswordOps.open(services),
                   () -> JobsOps.open(services));
-          plan = registry.rebuild(stored.get().operation(), stored.get().argsJson());
+          plan = registry.rebuildForRecovery(stored.get().operation(), stored.get().argsJson());
         } catch (RuntimeException e) {
           return ExitCodes.reportPlanningFailure(out, err, global.json(), e);
+        }
+        // recovery walks the journal by step position, so a rebuilt plan whose steps differ from
+        // the one that ran (an embedded hotfix classified differently now) must not be used
+        List<String> storedIds = new ArrayList<>();
+        parse(stored.get().planJson())
+            .path("steps")
+            .forEach(s -> storedIds.add(s.path("id").asText()));
+        List<String> rebuiltIds = plan.steps().stream().map(Step::id).toList();
+        if (!storedIds.isEmpty() && !storedIds.equals(rebuiltIds)) {
+          return ExitCodes.fail(
+              out,
+              err,
+              global.json(),
+              ExitCodes.PRECHECK_FAILED,
+              "run "
+                  + runId
+                  + " cannot be rebuilt: its steps differ from the stored plan now that the"
+                  + " server has changed",
+              Optional.of("close it with `jrsctl runs abandon " + runId + "` and restore by hand"));
         }
         store.audit(
             AuditActor.current(),

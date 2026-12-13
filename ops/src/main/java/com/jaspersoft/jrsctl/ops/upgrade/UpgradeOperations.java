@@ -319,6 +319,16 @@ public interface UpgradeOperations {
   Plan planUpgrade(UpgradeOptions options);
 
   /**
+   * The plan of a run that already started, rebuilt from its stored options for {@code runs
+   * recover} (GA review group 17): the same steps as {@link #planUpgrade}, but without judging the
+   * upgrade path against the live server, which after the vendor step already runs the target
+   * version and would make every recovery fail with "10.0.0 -> 10.0.0 is not supported".
+   */
+  default Plan rebuildUpgrade(UpgradeOptions options) {
+    return planUpgrade(options);
+  }
+
+  /**
    * The rehearsal of {@code options}: the same preflight and staging as the upgrade, then {@code
    * js-upgrade-<mode> test} (the vendor's validation of the properties, the database connection and
    * the package), then the package put back as it was. No stop, no backup, no export, nothing

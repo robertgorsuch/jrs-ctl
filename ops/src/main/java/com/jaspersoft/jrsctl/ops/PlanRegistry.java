@@ -51,6 +51,7 @@ public final class PlanRegistry {
   public static final String JOBS_RESUME = JobsOperations.RESUME_OPERATION;
 
   private final Map<String, Function<JsonNode, Plan>> builders = new LinkedHashMap<>();
+  private final Map<String, Function<JsonNode, Plan>> recoveryBuilders = new LinkedHashMap<>();
 
   public PlanRegistry(
       Supplier<HotfixOperations> hotfix,
@@ -110,9 +111,25 @@ public final class PlanRegistry {
                     new HotfixOperations.RollbackOptions(args.path("cascade").asBoolean(false))));
     builders.put(EXPORT, args -> exim.get().planExport(exportOptions(args)));
     builders.put(IMPORT, args -> exim.get().planImport(importOptions(args)));
+    recoveryBuilders.putAll(builders);
+    recoveryBuilders.put(UPGRADE, args -> upgrade.get().rebuildUpgrade(upgradeOptions(args)));
   }
 
   public Plan rebuild(String operation, String argsJson) {
+    return rebuild(builders, operation, argsJson);
+  }
+
+  /**
+   * The plan of a run that already started, for {@code runs recover}: as {@link #rebuild}, except
+   * that an upgrade is not re-judged against the live server, which may already run the target
+   * version (GA review group 17).
+   */
+  public Plan rebuildForRecovery(String operation, String argsJson) {
+    return rebuild(recoveryBuilders, operation, argsJson);
+  }
+
+  private static Plan rebuild(
+      Map<String, Function<JsonNode, Plan>> builders, String operation, String argsJson) {
     Function<JsonNode, Plan> builder = builders.get(operation);
     if (builder == null) {
       throw new IllegalArgumentException(
