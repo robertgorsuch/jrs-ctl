@@ -237,6 +237,18 @@ public final class ServiceSteps {
       return ctx.home().runDir(ctx.runId()).resolve(fileSafe(id) + ".stopped");
     }
 
+    /** False only when the server cannot be reached; any answer, even a refusal, is an answer. */
+    private static boolean answers(ServiceRuntime rt) {
+      try {
+        rt.refreshIdentity();
+        return true;
+      } catch (JrsUnreachableException e) {
+        return false;
+      } catch (RuntimeException e) {
+        return true;
+      }
+    }
+
     private boolean markerSaysStopTimedOut(Context ctx) {
       try {
         return MARKER_STOP_TIMED_OUT.equals(Files.readString(marker(ctx), StandardCharsets.UTF_8));
@@ -334,12 +346,14 @@ public final class ServiceSteps {
         return StepResult.ok();
       }
       if (markerSaysStopTimedOut(ctx)
-          && rt.controller().state() != ServiceController.State.STOPPED) {
+          && rt.controller().state() != ServiceController.State.STOPPED
+          && !answers(rt)) {
         // Starting a service that already reports running does nothing, and reporting "rolled
-        // back" here would leave an operator believing a half-stopped server is serving.
+        // back" here would leave an operator believing a half-stopped server is serving. A server
+        // that still answers is simply up, which is the ordinary rollback.
         return recoverable(
-            "the stop timed out and the service still reports running, but it may no longer be"
-                + " answering requests",
+            "the stop timed out and the service still reports running, but the server no longer"
+                + " answers requests",
             "restart the service by hand (stop the lingering process, then start it), then run"
                 + " `jrsctl doctor`");
       }
