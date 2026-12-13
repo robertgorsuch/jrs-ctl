@@ -18,6 +18,28 @@ final class SystemTerminal {
 
   private SystemTerminal() {}
 
+  /**
+   * The builder with every choice ADR-0037 makes. {@code nativeSignals(false)} matters (GA review
+   * #399): by default JLine installs native handlers for INT and the other signals with the default
+   * action, so a Ctrl-C after the "Run this plan?" prompt killed the JVM without running the
+   * shutdown hook that cancels the run and compensates it (exit 130 on Linux, a bare exit on
+   * Windows, the run left pending). Left alone, the JVM's own handler runs the hooks. A Ctrl-C
+   * typed at a prompt is still read as a key by the line reader, which reports it as a {@code
+   * UserInterruptException}.
+   */
+  static TerminalBuilder builder() {
+    return TerminalBuilder.builder()
+        .system(true)
+        .provider("jni")
+        .jni(true)
+        .ffm(false)
+        .jna(false)
+        .jansi(false)
+        .exec(false)
+        .dumb(false)
+        .nativeSignals(false);
+  }
+
   static synchronized Optional<org.jline.terminal.Terminal> get() {
     if (unavailable || !Terminal.present()) {
       return Optional.empty();
@@ -26,17 +48,7 @@ final class SystemTerminal {
       return terminal;
     }
     try {
-      org.jline.terminal.Terminal built =
-          TerminalBuilder.builder()
-              .system(true)
-              .provider("jni")
-              .jni(true)
-              .ffm(false)
-              .jna(false)
-              .jansi(false)
-              .exec(false)
-              .dumb(false)
-              .build();
+      org.jline.terminal.Terminal built = builder().build();
       Runtime.getRuntime()
           .addShutdownHook(
               new Thread(
