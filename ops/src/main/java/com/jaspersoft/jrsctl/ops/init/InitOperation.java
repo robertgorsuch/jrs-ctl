@@ -9,6 +9,7 @@ import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.platform.ProcessRunner;
 import com.jaspersoft.jrsctl.core.platform.ServiceConfig;
 import com.jaspersoft.jrsctl.core.platform.TomcatLayout;
+import com.jaspersoft.jrsctl.core.platform.WindowsTools;
 import com.jaspersoft.jrsctl.core.secrets.SecretRef;
 import com.jaspersoft.jrsctl.jrs.vendor.BuildomaticLocator;
 import com.jaspersoft.jrsctl.jrs.vendor.BuildomaticResolution;
@@ -732,7 +733,7 @@ public final class InitOperation {
     List<String> names = new ArrayList<>();
     run(
         runner,
-        List.of("sc.exe", "query", "state=", "all"),
+        List.of(WindowsTools.path("sc.exe"), "query", "state=", "all"),
         line -> {
           Matcher m = SC_SERVICE_NAME.matcher(line);
           if (m.matches()) {
@@ -741,7 +742,10 @@ public final class InitOperation {
         });
     // `sc qc` prints BINARY_PATH_NAME, the service executable (procrun's tomcatNw.exe under the
     // Tomcat directory for a Tomcat service).
-    return choose(names, name -> mentions(query(runner, List.of("sc.exe", "qc", name)), tomcatDir));
+    return choose(
+        names,
+        name ->
+            mentions(query(runner, List.of(WindowsTools.path("sc.exe"), "qc", name)), tomcatDir));
   }
 
   private static Optional<ManagedService> systemdUnit(ProcessRunner runner, Path tomcatDir) {

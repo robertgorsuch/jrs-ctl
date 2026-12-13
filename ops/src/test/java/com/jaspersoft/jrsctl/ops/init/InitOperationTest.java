@@ -9,6 +9,7 @@ import com.jaspersoft.jrsctl.core.config.ConfigLoader;
 import com.jaspersoft.jrsctl.core.platform.LinuxInit;
 import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.platform.ServiceConfig;
+import com.jaspersoft.jrsctl.core.platform.WindowsTools;
 import com.jaspersoft.jrsctl.ops.FakeLayout;
 import com.jaspersoft.jrsctl.ops.FakePlatform;
 import com.jaspersoft.jrsctl.ops.FakeServices;
@@ -288,14 +289,14 @@ class InitOperationTest {
     Path install = FakeLayout.windows(tmp.resolve("jrs"));
     try (FakeServices fake = FakeServices.in(tmp.resolve("home"), Platform.OsFamily.WINDOWS)) {
       fake.platform.on(
-          List.of("sc.exe", "query"),
+          List.of(WindowsTools.path("sc.exe"), "query"),
           FakePlatform.Response.ok(
               "SERVICE_NAME: Spooler",
               "DISPLAY_NAME: Print Spooler",
               "SERVICE_NAME: jasperreportsTomcat",
               "DISPLAY_NAME: JasperReports Server Tomcat"));
       fake.platform.on(
-          List.of("sc.exe", "qc"),
+          List.of(WindowsTools.path("sc.exe"), "qc"),
           FakePlatform.Response.ok(
               "SERVICE_NAME: jasperreportsTomcat",
               "        BINARY_PATH_NAME   : \""
@@ -317,7 +318,8 @@ class InitOperationTest {
       assertThat(config.server().tomcatDir())
           .contains(install.toAbsolutePath().normalize().resolve("tomcat"));
       assertThat(config.server().runAsUser()).isEmpty();
-      assertThat(fake.platform.invocations).anyMatch(c -> c.get(0).equals("sc.exe"));
+      assertThat(fake.platform.invocations)
+          .anyMatch(c -> c.get(0).equals(WindowsTools.path("sc.exe")));
     }
   }
 
@@ -330,10 +332,10 @@ class InitOperationTest {
     Path install = FakeLayout.windows(tmp.resolve("jrs"));
     try (FakeServices fake = FakeServices.in(tmp.resolve("home"), Platform.OsFamily.WINDOWS)) {
       fake.platform.on(
-          List.of("sc.exe", "query"),
+          List.of(WindowsTools.path("sc.exe"), "query"),
           FakePlatform.Response.ok("SERVICE_NAME: Tomcat9", "DISPLAY_NAME: Apache Tomcat 9"));
       fake.platform.on(
-          List.of("sc.exe", "qc"),
+          List.of(WindowsTools.path("sc.exe"), "qc"),
           FakePlatform.Response.ok(
               "SERVICE_NAME: Tomcat9",
               "        BINARY_PATH_NAME   : \"C:\\other\\tomcat\\bin\\tomcat9.exe\" //RS//Tomcat9"));

@@ -8,6 +8,7 @@ import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.RunOutcome;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.platform.ProcessRunner;
+import com.jaspersoft.jrsctl.core.platform.WindowsTools;
 import com.jaspersoft.jrsctl.jrs.FakeJrsAdapter;
 import com.jaspersoft.jrsctl.jrs.api.ExportImportStrategy;
 import com.jaspersoft.jrsctl.jrs.api.ExportRequest;
@@ -417,7 +418,8 @@ class VendorCliStrategyTest {
   /** The process requests other than the service-manager listings the start step makes (#113). */
   private List<ProcessRunner.Request> vendorRequests() {
     return fx.processes.requests().stream()
-        .filter(r -> !List.of("systemctl", "sc.exe").contains(r.command().get(0)))
+        .filter(
+            r -> !List.of("systemctl", WindowsTools.path("sc.exe")).contains(r.command().get(0)))
         .toList();
   }
 
