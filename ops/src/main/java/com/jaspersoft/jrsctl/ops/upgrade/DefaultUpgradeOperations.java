@@ -337,6 +337,10 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
    * package; it throws for what cannot be planned and collects the warnings for what can.
    */
   private Prepared prepare(UpgradeOptions options) {
+    return prepare(options, true);
+  }
+
+  private Prepared prepare(UpgradeOptions options, boolean judgePath) {
     Objects.requireNonNull(options, "options");
     Config config = rt.config();
     HotfixPaths paths = paths(config);
@@ -345,7 +349,9 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
     refuseInconsistentOptions(options);
     Optional<ServerIdentity> identity = identity();
     List<String> warnings = new ArrayList<>();
-    if (identity.isPresent()) {
+    if (identity.isPresent() && !judgePath) {
+      // recovering a run that started: the server may already be the target version
+    } else if (identity.isPresent()) {
       String current = identity.get().version();
       Optional<String> pathProblem =
           UpgradePaths.problem(
@@ -364,7 +370,9 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
     Path installedBuildomatic =
         UpgradeInput.resolveInstalledBuildomatic(rt.locator(), config, paths);
     Path packageDir = options.packageDir().toAbsolutePath().normalize();
-    if (installedBuildomatic.startsWith(packageDir)) {
+    // a run that started has pointed server.buildomaticDir at the package (point-config-at-target),
+    // so that is expected when it is rebuilt for recovery
+    if (judgePath && installedBuildomatic.startsWith(packageDir)) {
       throw new UpgradeException(
           UpgradeException.PRECHECK,
           "the installed buildomatic directory "
@@ -491,7 +499,16 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
 
   @Override
   public Plan planUpgrade(UpgradeOptions options) {
-    Prepared prepared = prepare(options);
+    return buildUpgrade(options, true);
+  }
+
+  @Override
+  public Plan rebuildUpgrade(UpgradeOptions options) {
+    return buildUpgrade(options, false);
+  }
+
+  private Plan buildUpgrade(UpgradeOptions options, boolean judgePath) {
+    Prepared prepared = prepare(options, judgePath);
     UpgradeInput in = prepared.in();
     TargetPackage target = prepared.target();
     Optional<ServerIdentity> identity = prepared.identity();
