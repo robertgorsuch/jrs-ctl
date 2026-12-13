@@ -695,6 +695,84 @@ class UpgradeRunTest {
   }
 
   /**
+   * GA review blocker 7: after an upgrade into a new Tomcat of a WAR install, the next process
+   * binds its services to the NEW Tomcat (config.yaml moved server.installDir). The rollback must
+   * still start the old Tomcat it restores, not the one it is rolling back from.
+   */
+  @Test
+  void should_start_the_old_tomcat_when_a_war_side_by_side_upgrade_is_rolled_back_by_a_new_process()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWarInstallWithManualService(tmp)) {
+      UpgradeOptions options = UpgradePlanTest.withNewTomcat(f);
+      Plan plan = f.ops().planUpgrade(options);
+      f.store()
+          .savePlan(
+              new StoredPlan(
+                  plan.planId(),
+                  PlanRegistry.UPGRADE,
+                  PlanRegistry.upgradeArgs(options),
+                  "{}",
+                  plan.fingerprint().value(),
+                  Instant.EPOCH,
+                  Instant.EPOCH,
+                  Optional.empty()));
+      assertThat(f.run(plan, "r-up-b7", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      f.reloadServices();
+      f.fake.platform.boundServiceEvents.clear();
+      Path oldTomcat = f.tomcatDir.toAbsolutePath().normalize();
+      Path newTomcat = f.newTomcatDir.toAbsolutePath().normalize();
+
+      Plan back = f.ops().planRollback("r-up-b7", RollbackPoint.B);
+      assertThat(f.run(back, "r-rb-b7", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+
+      assertThat(f.fake.platform.boundServiceEvents)
+          .contains("start " + oldTomcat)
+          .doesNotContain("start " + newTomcat);
+    }
+  }
+
+  /** GA review blocker 7, fallback: the old Tomcat is unknown, so the rollback refuses early. */
+  @Test
+  void
+      should_refuse_the_rollback_when_the_old_tomcat_cannot_be_found_after_a_war_side_by_side_upgrade()
+          throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWarInstallWithManualService(tmp)) {
+      UpgradeOptions options = UpgradePlanTest.withNewTomcat(f);
+      Plan plan = f.ops().planUpgrade(options);
+      f.store()
+          .savePlan(
+              new StoredPlan(
+                  plan.planId(),
+                  PlanRegistry.UPGRADE,
+                  PlanRegistry.upgradeArgs(options),
+                  "{}",
+                  plan.fingerprint().value(),
+                  Instant.EPOCH,
+                  Instant.EPOCH,
+                  Optional.empty()));
+      assertThat(f.run(plan, "r-up-b7b", RunOptions.DEFAULT))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      f.reloadServices();
+      try (var files = java.nio.file.Files.walk(f.fake.home.root())) {
+        for (Path p :
+            files
+                .filter(x -> x.getFileName().toString().equals(JrsctlConfigSteps.SAVED_CONFIG))
+                .toList()) {
+          java.nio.file.Files.delete(p);
+        }
+      }
+
+      assertThatThrownBy(() -> f.ops().planRollback("r-up-b7b", RollbackPoint.B))
+          .isInstanceOf(UpgradeException.class)
+          .hasMessageContaining("would start the new server");
+    }
+  }
+
+  /**
    * Issue #343: an installation that holds its Tomcat (the bundled layout) keeps its {@code
    * server.installDir}, since the new installation's directory cannot be derived; the plan says so.
    */

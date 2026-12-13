@@ -1,5 +1,6 @@
 package com.jaspersoft.jrsctl.ops.upgrade;
 
+import com.jaspersoft.jrsctl.core.config.ConfigLoader;
 import com.jaspersoft.jrsctl.core.engine.CancellationToken;
 import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Plan;
@@ -647,6 +648,13 @@ public final class UpgradeFixture implements AutoCloseable {
    */
   public void withoutAdminPassword() {
     fake.env.remove("JRS_PASSWORD");
+    services = fake.build();
+  }
+
+  /** Rebuilds the services from config.yaml as it is now, as the next jrsctl process would. */
+  public void reloadServices() {
+    fake.close(); // the next process opens its own state store
+    fake.config = new ConfigLoader().load(fake.home, java.util.Map.of(), java.util.Map.of());
     services = fake.build();
   }
 
