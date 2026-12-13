@@ -16,6 +16,8 @@ public final class FakeStep implements Step {
   private final List<String> trace;
   private boolean mutating = true;
   private boolean irreversible = false;
+  private boolean stopsService = false;
+  private boolean startsService = false;
   private boolean rollbackAllOnFailure = false;
   private RetryPolicy retryPolicy = RetryPolicy.NONE;
   private Function<Context, CheckResult> precheck = ctx -> CheckResult.pass();
@@ -37,6 +39,26 @@ public final class FakeStep implements Step {
   public FakeStep markIrreversible() {
     this.irreversible = true;
     return this;
+  }
+
+  public FakeStep stopsTheService() {
+    this.stopsService = true;
+    return this;
+  }
+
+  public FakeStep startsTheService() {
+    this.startsService = true;
+    return this;
+  }
+
+  @Override
+  public boolean stopsService() {
+    return stopsService;
+  }
+
+  @Override
+  public boolean startsService() {
+    return startsService;
   }
 
   public FakeStep failureRollsBackAll() {

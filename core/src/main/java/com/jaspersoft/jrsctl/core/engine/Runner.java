@@ -116,7 +116,8 @@ public final class Runner {
     try (RunLock unusedLock = new RunLock(ctx.home(), ctx.runId(), clock.instant());
         MDC.MDCCloseable unusedMdc = MDC.putCloseable(MDC_RUN_ID, ctx.runId())) {
       LOG.info("run {} resumed at step {}", ctx.runId(), startIndex + 1);
-      return new Execution(plan, ctx, opts, journal).proceed(startIndex);
+      Execution execution = new Execution(plan, ctx, opts, journal);
+      return execution.proceedAfterReassert(startIndex, journal);
     }
   }
 
@@ -191,6 +192,47 @@ public final class Runner {
           case PENDING, ROLLED_BACK, SKIPPED -> {}
         }
       }
+    }
+
+    /**
+     * Executes again, without journalling, the service-stop step whose stop is still in force when
+     * the run is resumed: after a reboot the service may have started on its own, and the steps
+     * after the stop change files the stopped server would not hold open (GA review group 19).
+     */
+    RunOutcome proceedAfterReassert(int startIndex, Map<String, StepState> journal) {
+      List<Step> steps = plan.steps();
+      int stop = -1;
+      for (int i = 0; i < startIndex && i < steps.size(); i++) {
+        Step s = steps.get(i);
+        if (s.stopsService() && journal.get(s.id()) == StepState.SUCCEEDED) {
+          stop = i;
+        }
+        if (s.startsService() && journal.get(s.id()) == StepState.SUCCEEDED) {
+          stop = -1;
+        }
+      }
+      if (stop >= 0) {
+        Step step = steps.get(stop);
+        StepResult result;
+        try {
+          result = step.execute(ctx, sink);
+        } catch (CancellationToken.CancelledException e) {
+          return cancelled(e.getMessage(), Optional.empty());
+        } catch (RuntimeException e) {
+          result =
+              StepResult.failed(
+                  StepFailure.recoverable(
+                      describe(e), "inspect the log for step " + step.id() + " and retry the run"));
+        }
+        if (result instanceof StepResult.Failed f) {
+          try {
+            return failed(stop, f.failure(), true);
+          } catch (JournalException e) {
+            return journalFailed(e);
+          }
+        }
+      }
+      return proceed(startIndex);
     }
 
     RunOutcome proceed(int startIndex) {

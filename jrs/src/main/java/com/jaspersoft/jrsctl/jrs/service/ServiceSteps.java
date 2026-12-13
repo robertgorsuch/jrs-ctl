@@ -263,6 +263,11 @@ public final class ServiceSteps {
     }
 
     @Override
+    public boolean stopsService() {
+      return true;
+    }
+
+    @Override
     public String title() {
       return "stop the JasperReports Server service";
     }
@@ -390,6 +395,11 @@ public final class ServiceSteps {
     @Override
     public String id() {
       return id;
+    }
+
+    @Override
+    public boolean startsService() {
+      return true;
     }
 
     @Override
