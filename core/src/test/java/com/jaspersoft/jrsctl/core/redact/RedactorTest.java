@@ -284,4 +284,40 @@ class RedactorTest {
       g.clear();
     }
   }
+
+  @Test
+  void should_mask_the_xml_escaped_form_when_a_registered_value_holds_xml_special_characters() {
+    String secret = "pa&ss<w>o\"r'd";
+    redactor.register(secret);
+    String xml = "<Resource password=\"pa&amp;ss&lt;w&gt;o&quot;r&apos;d\"/>";
+
+    String out = redactor.redact(xml);
+
+    assertThat(out).doesNotContain("pa&amp;").doesNotContain("ss&lt;");
+  }
+
+  @Test
+  void should_mask_a_registered_value_whole_when_it_holds_delimiters_the_bare_rule_stops_at() {
+    redactor.register("ab&cd;ef,gh-secret");
+
+    String out = redactor.redact("url?password=ab&cd;ef,gh-secret&next=1");
+
+    assertThat(out).doesNotContain("cd;ef").doesNotContain("gh-secret");
+  }
+
+  @Test
+  void should_keep_a_json_line_valid_when_it_holds_secret_shaped_text() throws Exception {
+    String line =
+        new ObjectMapper()
+            .writeValueAsString(
+                Map.of(
+                    "detail", "<Resource password=\"<DB_PASSWORD>\" url=\"x\"/>",
+                    "header", "Authorization: Bearer <API_TOKEN>, next=1"));
+
+    String out = redactor.redactJsonLine(line);
+
+    JsonNode parsed = new ObjectMapper().readTree(out);
+    assertThat(parsed.get("detail").asText()).doesNotContain("<DB_PASSWORD>");
+    assertThat(parsed.get("header").asText()).doesNotContain("<API_TOKEN>");
+  }
 }

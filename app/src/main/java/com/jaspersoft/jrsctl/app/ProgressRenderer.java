@@ -58,7 +58,7 @@ final class ProgressRenderer implements EventSink {
   @Override
   public void emit(Event event) {
     if (json) {
-      println(Json.write(event));
+      printlnJson(Json.write(event));
       return;
     }
     switch (event) {
@@ -103,7 +103,7 @@ final class ProgressRenderer implements EventSink {
     if (json) {
       Map<String, Object> root = new LinkedHashMap<>();
       root.put("outcome", outcomeTree(runId, outcome));
-      println(Json.write(root));
+      printlnJson(Json.write(root));
       return;
     }
     List<String[]> rows = new ArrayList<>();
@@ -300,6 +300,12 @@ final class ProgressRenderer implements EventSink {
     f.affectedPaths().stream().map(Path::toString).forEach(all::add);
     f.affectedUris().stream().map(URI::toString).forEach(all::add);
     return String.join(", ", all);
+  }
+
+  /** A JSON line is masked value by value, so it stays valid JSON (GA review group 14). */
+  private void printlnJson(String line) {
+    out.println(redactor.redactJsonLine(line));
+    out.flush();
   }
 
   private void println(String line) {

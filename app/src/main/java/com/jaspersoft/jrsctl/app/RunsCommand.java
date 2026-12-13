@@ -295,10 +295,9 @@ final class RunsCommand implements Runnable {
         boolean abandoned = store.abandonedRunIds().contains(runId);
         if (global.json()) {
           out.println(
-              redactor.redact(
-                  JsonOut.write(
-                      showTree(
-                          run, abandoned, planTree, transitions, snapshots, services.clock()))));
+              JsonOut.writeRedacted(
+                  redactor,
+                  showTree(run, abandoned, planTree, transitions, snapshots, services.clock())));
           out.flush();
           return ExitCodes.SUCCESS;
         }
