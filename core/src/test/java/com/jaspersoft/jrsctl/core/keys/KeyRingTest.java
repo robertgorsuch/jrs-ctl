@@ -65,6 +65,24 @@ class KeyRingTest {
   }
 
   @Test
+  void should_stop_trusting_the_publisher_key_when_it_is_revoked_and_trust_it_again_on_restore() {
+    KeyRing ring = new KeyRing(new JrsctlHome(tmp));
+
+    assertThat(ring.revokePublisher()).isTrue();
+    assertThat(ring.revokePublisher()).as("already revoked").isFalse();
+    assertThat(ring.publisherRevoked()).isTrue();
+    assertThat(ring.list()).isEmpty();
+    assertThat(ring.find(KeyRing.PUBLISHER)).isEmpty();
+    assertThat(new KeyRing(new JrsctlHome(tmp)).list())
+        .as("the revocation outlives the object")
+        .isEmpty();
+
+    assertThat(ring.restorePublisher()).isTrue();
+    assertThat(ring.restorePublisher()).as("not revoked").isFalse();
+    assertThat(ring.list()).hasSize(1);
+  }
+
+  @Test
   void should_refuse_to_remove_a_name_that_is_not_a_key_name() {
     KeyRing ring = new KeyRing(new JrsctlHome(tmp));
 

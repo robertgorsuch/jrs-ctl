@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 public final class KeyRing {
 
   public static final String PUBLISHER = "jaspersoft-publisher";
+  private static final String PUBLISHER_REVOKED = PUBLISHER + ".revoked";
   private static final String PUBLISHER_RESOURCE = "/keys/jaspersoft-publisher.pub";
 
   /** A trusted key with its origin. */
@@ -40,7 +41,9 @@ public final class KeyRing {
 
   public List<TrustedKey> list() {
     List<TrustedKey> keys = new ArrayList<>();
-    publisherKey().ifPresent(keys::add);
+    if (!publisherRevoked()) {
+      publisherKey().ifPresent(keys::add);
+    }
     if (Files.isDirectory(dir)) {
       try (Stream<Path> files = Files.list(dir)) {
         files
@@ -83,12 +86,45 @@ public final class KeyRing {
     // the home (assessment item S5).
     requireValidName(name);
     if (name.equals(PUBLISHER)) {
-      throw new IllegalArgumentException("the publisher key is bundled and cannot be removed");
+      throw new IllegalArgumentException(
+          "the publisher key is bundled and cannot be removed; revoke it with revokePublisher()");
     }
     try {
       return Files.deleteIfExists(dir.resolve(name + ".pub"));
     } catch (IOException e) {
       throw new UncheckedIOException("cannot remove key " + name, e);
+    }
+  }
+
+  /** True when this installation has stopped trusting the bundled publisher key (issue #414). */
+  public boolean publisherRevoked() {
+    return Files.exists(dir.resolve(PUBLISHER_REVOKED));
+  }
+
+  /**
+   * Stops trusting the bundled publisher key on this installation, by a marker file beside the
+   * customer keys; {@link #list()} and {@link #verify} then ignore it. Returns false when it was
+   * already revoked.
+   */
+  public boolean revokePublisher() {
+    if (publisherRevoked()) {
+      return false;
+    }
+    try {
+      Files.createDirectories(dir);
+      Files.writeString(dir.resolve(PUBLISHER_REVOKED), "revoked\n");
+      return true;
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot revoke the publisher key", e);
+    }
+  }
+
+  /** Trusts the bundled publisher key again; returns false when it was not revoked. */
+  public boolean restorePublisher() {
+    try {
+      return Files.deleteIfExists(dir.resolve(PUBLISHER_REVOKED));
+    } catch (IOException e) {
+      throw new UncheckedIOException("cannot restore the publisher key", e);
     }
   }
 
