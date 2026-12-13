@@ -174,6 +174,18 @@ final class KeysCommand implements Runnable {
     @Parameters(index = "0", paramLabel = "<name>", description = "Key name.")
     String name;
 
+    @Option(
+        names = "--revoke",
+        description =
+            "Stop trusting the bundled jaspersoft-publisher key on this installation (it cannot"
+                + " be deleted); hotfix and bundle verification then accept only your own keys.")
+    boolean revoke;
+
+    @Option(
+        names = "--restore",
+        description = "Trust the bundled jaspersoft-publisher key again after a --revoke.")
+    boolean restore;
+
     @Override
     public Integer call() {
       PrintWriter out = spec.commandLine().getOut();
@@ -182,7 +194,22 @@ final class KeysCommand implements Runnable {
         Services services = boot.services();
         boolean removed;
         try {
-          removed = new KeyRing(services.home()).remove(name);
+          KeyRing ring = new KeyRing(services.home());
+          if ((revoke || restore) && (revoke == restore || !KeyRing.PUBLISHER.equals(name))) {
+            return ExitCodes.fail(
+                out,
+                err,
+                global.json(),
+                ExitCodes.USAGE,
+                "--revoke or --restore (one of them) applies only to " + KeyRing.PUBLISHER);
+          }
+          if (revoke) {
+            removed = ring.revokePublisher();
+          } else if (restore) {
+            removed = ring.restorePublisher();
+          } else {
+            removed = ring.remove(name);
+          }
         } catch (IllegalArgumentException e) {
           return ExitCodes.fail(out, err, global.json(), ExitCodes.USAGE, e.getMessage());
         }
@@ -195,14 +222,17 @@ final class KeysCommand implements Runnable {
               "no trusted key named " + name,
               Optional.of("see `jrsctl keys list`"));
         }
-        services.stateStore().get().audit(AuditActor.current(), "keys.remove", name);
+        services
+            .stateStore()
+            .get()
+            .audit(AuditActor.current(), restore ? "keys.restore" : "keys.remove", name);
         if (global.json()) {
           Map<String, Object> row = new LinkedHashMap<>();
           row.put("name", name);
           row.put("removed", true);
           JsonOut.print(out, row);
         } else {
-          out.println("removed key " + name);
+          out.println((restore ? "trusting again " : revoke ? "revoked " : "removed key ") + name);
           out.flush();
         }
         return ExitCodes.SUCCESS;

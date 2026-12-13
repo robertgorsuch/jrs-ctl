@@ -127,6 +127,32 @@ class KeysCommandTest {
   }
 
   @Test
+  void should_revoke_and_restore_the_publisher_key_when_asked_to() {
+    InitCommandTest.Run revoked =
+        InitCommandTest.run(
+            "keys", "remove", KeyRing.PUBLISHER, "--revoke", "--home", home.toString());
+    InitCommandTest.Run listed = InitCommandTest.run("keys", "list", "--home", home.toString());
+
+    assertThat(revoked.code()).isEqualTo(ExitCodes.SUCCESS);
+    assertThat(listed.out()).doesNotContain(KeyRing.PUBLISHER);
+
+    InitCommandTest.Run restored =
+        InitCommandTest.run(
+            "keys", "remove", KeyRing.PUBLISHER, "--restore", "--home", home.toString());
+    assertThat(restored.code()).isEqualTo(ExitCodes.SUCCESS);
+    assertThat(InitCommandTest.run("keys", "list", "--home", home.toString()).out())
+        .contains(KeyRing.PUBLISHER);
+  }
+
+  @Test
+  void should_exit_1_when_revoke_targets_a_customer_key() {
+    InitCommandTest.Run run =
+        InitCommandTest.run("keys", "remove", "partner", "--revoke", "--home", home.toString());
+
+    assertThat(run.code()).isEqualTo(ExitCodes.USAGE);
+  }
+
+  @Test
   void should_exit_1_when_publisher_key_is_targeted() {
     InitCommandTest.Run run =
         InitCommandTest.run("keys", "remove", KeyRing.PUBLISHER, "--home", home.toString());
