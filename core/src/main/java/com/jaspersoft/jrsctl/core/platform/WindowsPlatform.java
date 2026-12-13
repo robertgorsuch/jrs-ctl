@@ -87,7 +87,8 @@ public final class WindowsPlatform extends AbstractPlatform {
   private List<Path> installDirsFromRegistry() {
     List<Path> found = new ArrayList<>();
     for (String key : UNINSTALL_KEYS) {
-      List<String> command = List.of("reg.exe", "query", key, "/s", "/f", "JasperReports");
+      List<String> command =
+          List.of(WindowsTools.path("reg.exe"), "query", key, "/s", "/f", "JasperReports");
       try {
         processes()
             .run(

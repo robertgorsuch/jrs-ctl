@@ -17,9 +17,11 @@ class ServiceControllersTest {
   private static final Duration POLL = Duration.ofMillis(10);
   private static final Duration TIMEOUT = Duration.ofSeconds(5);
   private static final String SERVICE = "jasperreportsTomcat";
-  private static final List<String> SC_QUERY = List.of("sc.exe", "query", SERVICE);
-  private static final List<String> SC_STOP = List.of("sc.exe", "stop", SERVICE);
-  private static final List<String> SC_START = List.of("sc.exe", "start", SERVICE);
+  private static final List<String> SC_QUERY =
+      List.of(WindowsTools.path("sc.exe"), "query", SERVICE);
+  private static final List<String> SC_STOP = List.of(WindowsTools.path("sc.exe"), "stop", SERVICE);
+  private static final List<String> SC_START =
+      List.of(WindowsTools.path("sc.exe"), "start", SERVICE);
 
   private static Response scState(String state) {
     return Response.ok(

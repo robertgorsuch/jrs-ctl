@@ -3,6 +3,7 @@ package com.jaspersoft.jrsctl.app;
 import com.jaspersoft.jrsctl.core.platform.FileOps;
 import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.platform.ProcessRunner;
+import com.jaspersoft.jrsctl.core.platform.WindowsTools;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
@@ -153,7 +154,12 @@ public final class OwnerOnlyFiles {
               .processes()
               .run(
                   new ProcessRunner.Request(
-                      List.of("icacls", file.toString(), "/inheritance:r", "/grant:r", ownerGrant),
+                      List.of(
+                          WindowsTools.path("icacls.exe"),
+                          file.toString(),
+                          "/inheritance:r",
+                          "/grant:r",
+                          ownerGrant),
                       Optional.empty(),
                       Map.of(),
                       ICACLS_TIMEOUT),

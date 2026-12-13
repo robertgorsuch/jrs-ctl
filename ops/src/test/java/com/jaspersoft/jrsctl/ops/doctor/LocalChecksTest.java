@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.platform.ProcessRunner;
 import com.jaspersoft.jrsctl.core.platform.TomcatLayout;
+import com.jaspersoft.jrsctl.core.platform.WindowsTools;
 import com.jaspersoft.jrsctl.ops.FakeLayout;
 import com.jaspersoft.jrsctl.ops.FakePlatform;
 import com.jaspersoft.jrsctl.ops.FakeServices;
@@ -48,21 +49,26 @@ class LocalChecksTest {
   @Test
   void should_judge_windows_elevation_by_fltmc_alone() throws Exception {
     try (FakeServices fake = FakeServices.in(tmp.resolve("elevated"), Platform.OsFamily.WINDOWS)) {
-      fake.platform.on(List.of("fltmc"), new FakePlatform.Response(0, List.of("Filter Name")));
+      fake.platform.on(
+          List.of(WindowsTools.path("fltmc.exe")),
+          new FakePlatform.Response(0, List.of("Filter Name")));
 
       ReportItem item = LocalChecks.elevated(fake.build());
 
       assertThat(item.status()).isEqualTo(ReportItem.Status.WARN);
-      assertThat(fake.platform.invocations).containsExactly(List.of("fltmc"));
+      assertThat(fake.platform.invocations)
+          .containsExactly(List.of(WindowsTools.path("fltmc.exe")));
     }
     try (FakeServices fake = FakeServices.in(tmp.resolve("plain"), Platform.OsFamily.WINDOWS)) {
       fake.platform.on(
-          List.of("fltmc"), new FakePlatform.Response(5, List.of("Access is denied.")));
+          List.of(WindowsTools.path("fltmc.exe")),
+          new FakePlatform.Response(5, List.of("Access is denied.")));
 
       ReportItem item = LocalChecks.elevated(fake.build());
 
       assertThat(item.status()).isEqualTo(ReportItem.Status.PASS);
-      assertThat(fake.platform.invocations).containsExactly(List.of("fltmc"));
+      assertThat(fake.platform.invocations)
+          .containsExactly(List.of(WindowsTools.path("fltmc.exe")));
     }
   }
 

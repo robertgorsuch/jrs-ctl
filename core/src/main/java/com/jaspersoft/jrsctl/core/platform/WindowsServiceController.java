@@ -35,7 +35,8 @@ public final class WindowsServiceController extends PollingServiceController {
 
   @Override
   public State state() {
-    Optional<Invocation> query = invoke(List.of("sc.exe", "query", serviceName), QUERY_TIMEOUT);
+    Optional<Invocation> query =
+        invoke(List.of(WindowsTools.path("sc.exe"), "query", serviceName), QUERY_TIMEOUT);
     if (query.isEmpty() || !query.get().result().ok()) {
       return State.UNKNOWN;
     }
@@ -73,7 +74,11 @@ public final class WindowsServiceController extends PollingServiceController {
     if (state() == State.STOPPED) {
       return State.STOPPED;
     }
-    control(List.of("sc.exe", "stop", serviceName), QUERY_TIMEOUT, State.STOPPED, REMEDIATION);
+    control(
+        List.of(WindowsTools.path("sc.exe"), "stop", serviceName),
+        QUERY_TIMEOUT,
+        State.STOPPED,
+        REMEDIATION);
     return await(State.STOPPED, remaining(start, timeout), cancelled);
   }
 
@@ -88,7 +93,11 @@ public final class WindowsServiceController extends PollingServiceController {
     if (state() == State.RUNNING) {
       return State.RUNNING;
     }
-    control(List.of("sc.exe", "start", serviceName), QUERY_TIMEOUT, State.RUNNING, REMEDIATION);
+    control(
+        List.of(WindowsTools.path("sc.exe"), "start", serviceName),
+        QUERY_TIMEOUT,
+        State.RUNNING,
+        REMEDIATION);
     return await(State.RUNNING, remaining(start, timeout), cancelled);
   }
 

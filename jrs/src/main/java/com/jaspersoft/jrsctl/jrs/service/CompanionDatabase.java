@@ -4,6 +4,7 @@ import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.platform.ProcessRunner;
 import com.jaspersoft.jrsctl.core.platform.ServiceConfig;
 import com.jaspersoft.jrsctl.core.platform.ServiceController;
+import com.jaspersoft.jrsctl.core.platform.WindowsTools;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +71,7 @@ public final class CompanionDatabase {
     List<String> names = new ArrayList<>();
     run(
         runner,
-        List.of("sc.exe", "query", "state=", "all"),
+        List.of(WindowsTools.path("sc.exe"), "query", "state=", "all"),
         line -> {
           Matcher m = SC_SERVICE_NAME.matcher(line);
           if (m.matches()) {

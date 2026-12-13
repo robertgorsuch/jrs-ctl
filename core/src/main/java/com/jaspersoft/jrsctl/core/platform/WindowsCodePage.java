@@ -73,7 +73,10 @@ public final class WindowsCodePage {
   private static Optional<Charset> probeChcp() {
     Process process;
     try {
-      process = new ProcessBuilder(List.of("chcp.com")).redirectErrorStream(true).start();
+      process =
+          new ProcessBuilder(List.of(WindowsTools.path("chcp.com")))
+              .redirectErrorStream(true)
+              .start();
     } catch (IOException | RuntimeException e) {
       LOG.debug("cannot run chcp.com", e);
       return Optional.empty();

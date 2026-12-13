@@ -14,6 +14,7 @@ import com.jaspersoft.jrsctl.core.platform.ServiceConfig;
 import com.jaspersoft.jrsctl.core.platform.ServiceController;
 import com.jaspersoft.jrsctl.core.platform.StalePidFile;
 import com.jaspersoft.jrsctl.core.platform.TomcatLayout;
+import com.jaspersoft.jrsctl.core.platform.WindowsTools;
 import com.jaspersoft.jrsctl.core.secrets.Secret;
 import com.jaspersoft.jrsctl.core.secrets.SecretException;
 import com.jaspersoft.jrsctl.core.secrets.SecretRef;
@@ -737,7 +738,10 @@ final class LocalChecks {
       return runner
           .run(
               new ProcessRunner.Request(
-                  List.of("fltmc"), Optional.empty(), Map.of(), PROBE_TIMEOUT),
+                  List.of(WindowsTools.path("fltmc.exe")),
+                  Optional.empty(),
+                  Map.of(),
+                  PROBE_TIMEOUT),
               line -> {})
           .ok();
     } catch (RuntimeException e) {
