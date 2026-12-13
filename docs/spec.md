@@ -717,7 +717,7 @@ Checks (each returns PASS/WARN/FAIL with remediation text): bundled runtime inte
 
 ### 12.2 `smoke`
 
-Non-mutating by default: login; serverInfo; list `/` repository; run `smoke.reportUri` to PDF and verify the response starts with `%PDF` and exceeds 1 KB (WARN, not FAIL, if the report URI is absent); scheduler API reachable; export of a tiny subtree round-trips. `--mutating` uploads a bundled minimal JRXML under `/temp/jrsctl`, runs it, and deletes it.
+Non-mutating by default: login; serverInfo; list `/` repository; run `smoke.reportUri` to PDF and verify the response starts with `%PDF` and exceeds 1 KB (WARN, not FAIL, if the report URI is absent); scheduler API reachable; export of the sample resource (`smoke.reportUri`, a single report, never a repository subtree) round-trips; WARN if it is absent. `--mutating` uploads a bundled minimal JRXML under `/temp/jrsctl`, runs it, and deletes it.
 
 ### 12.3 `selfcheck`
 

@@ -48,7 +48,6 @@ import org.slf4j.LoggerFactory;
 public final class SmokeOperation {
 
   public static final String DEFAULT_REPORT_URI = "/public/Samples/Reports/AllAccounts";
-  public static final String EXPORT_ROOT = "/public";
   static final Duration EXPORT_TIMEOUT = Duration.ofSeconds(60);
   static final Duration POLL_INTERVAL = Duration.ofSeconds(1);
 
@@ -216,6 +215,22 @@ public final class SmokeOperation {
    * reporting a failed export after the poll interval.
    */
   private ReportItem export(JrsAdapter adapter, CancellationToken cancel) {
+    // one resource, not a repository subtree: exporting all of /public took minutes on a large
+    // repository and made the upgrade's verify phase fail a good upgrade (GA review group 28)
+    String sample = services.config().smoke().reportUri().orElse(DEFAULT_REPORT_URI);
+    try {
+      if (!adapter.resourceExists(sample)) {
+        return ReportItem.warn(
+            "export",
+            "no sample resource to export: " + sample + " is not on this server",
+            "set smoke.reportUri to a report that exists on this server");
+      }
+    } catch (RuntimeException e) {
+      return ReportItem.fail(
+          "export",
+          "cannot look up " + sample + ": " + e.getMessage(),
+          "check the server log for the repository lookup");
+    }
     Path target;
     try {
       target = tempFile("smoke-export", ".zip");
@@ -229,7 +244,7 @@ public final class SmokeOperation {
       ExportRequest request =
           new ExportRequest(
               ExportRequest.Scope.REPOSITORY,
-              Set.of(EXPORT_ROOT),
+              Set.of(sample),
               false,
               false,
               false,
@@ -256,13 +271,13 @@ public final class SmokeOperation {
       if (status.phase() == Handles.Phase.FAILED) {
         return ReportItem.fail(
             "export",
-            "export of " + EXPORT_ROOT + " failed: " + status.message().orElse("no message"),
+            "export of " + sample + " failed: " + status.message().orElse("no message"),
             "check the server log for the export");
       }
       Path downloaded = adapter.downloadExport(handle, target);
       long size = size(downloaded);
       return size > 0
-          ? ReportItem.pass("export", EXPORT_ROOT + " exported and downloaded (" + size + " bytes)")
+          ? ReportItem.pass("export", sample + " exported and downloaded (" + size + " bytes)")
           : ReportItem.fail(
               "export", "downloaded export is empty", "check the server log for the export");
     } catch (CancellationToken.CancelledException e) {
