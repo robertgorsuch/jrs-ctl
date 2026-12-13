@@ -43,7 +43,10 @@ final class SqlProgress {
 
   /** The journal of {@code stepId} in this run's directory. */
   static SqlProgress of(Context ctx, String stepId) {
-    return new SqlProgress(Optional.of(ctx.home().runDir(ctx.runId()).resolve(stepId + SUFFIX)));
+    // Cascade rollback ids carry a colon ("run-sql-rollback:A"), which Windows rejects in a file
+    // name (GA review #399); ids without one keep their name, so in-flight runs still find theirs.
+    String safe = stepId.replaceAll("[^A-Za-z0-9._-]", "_");
+    return new SqlProgress(Optional.of(ctx.home().runDir(ctx.runId()).resolve(safe + SUFFIX)));
   }
 
   /** A journal that records nothing and reports nothing started. */
