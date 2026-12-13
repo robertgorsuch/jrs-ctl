@@ -90,6 +90,8 @@ class SmokeOperationTest {
       assertThat(item.detail()).contains("internal server error");
       assertThat(item.remediation()).contains("server log").doesNotContain("smoke.reportUri");
       assertThat(report.exitCode()).isEqualTo(2);
+    }
+  }
 
   /** GA review group 28: the export probe is one sample resource, never all of /public. */
   @Test
