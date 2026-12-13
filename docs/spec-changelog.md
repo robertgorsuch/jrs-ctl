@@ -3,6 +3,7 @@
 ## Draft 1.2 amendment — 2026-12-13 (the restart compensation survives a failed one; ADR-0069, GA review #391, #396)
 
 - §6.4: after a compensation fails, the compensation of a stop-service step (the restart) still runs; the other remaining compensations are skipped and logged. The run still ends with exit 4.
+
 ## Draft 1.2 amendment — 2026-12-13 (JSON redaction is by tree; issue #369, GA review #239)
 
 - §5.8: the redaction of `--json` output, event payloads, support-bundle JSON and JSON log lines is done on the parsed tree (`Redactor.redact(JsonNode)`), not by text rules over the serialised form, which is what 2.9.1 shipped. A change that goes back to serialise-then-redact reopens the 2.9.1 leak.
