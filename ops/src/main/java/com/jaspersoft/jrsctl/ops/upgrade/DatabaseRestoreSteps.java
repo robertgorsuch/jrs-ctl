@@ -29,22 +29,27 @@ import java.util.Set;
 /**
  * ADR-0029: {@code upgrade rollback --restore-database} after a newdb run. {@code js-upgrade-newdb}
  * dropped the repository database and rebuilt it from the point-B export; these two steps run the
- * same procedure backwards with the restored buildomatic: {@code js-ant init-js-db-<ce|pro>} drops
- * and initialises the old schema, then {@code js-import} reloads the point-B export into it.
- * Invariants: both steps are {@code irreversible()} (a dropped database has no compensation; the
- * export is the only copy of the old data and the import that follows is what puts it back); each
- * runs its vendor command at most once per rollback run through a done marker, so a resume never
- * drops a database it already rebuilt; both refuse to plan unless the vendor script of the upgrade
- * run actually started ({@link SnapshotSet#vendorScriptStarted()}, or the run's {@code
- * upgrade.json} records it as successful, the same rule as the plan), since an untouched database
- * must never be rebuilt; the export is hash-verified before the import;; the database named in the
- * configuration is asked once when jrsctl can, a warning when it cannot.
+ * same procedure backwards with the restored buildomatic: {@code js-ant drop-js-db create-js-db
+ * init-js-db-<ce|pro>} (the vendor's own sequence, as {@code js-install} runs it) drops the
+ * database and initialises the old schema, then {@code js-import} reloads the point-B export into
+ * it. {@code init-js-db-*} alone only runs CREATE statements with {@code onerror=continue}, so it
+ * leaves a 10.x schema in place (GA review blocker 8). Invariants: both steps are {@code
+ * irreversible()} (a dropped database has no compensation; the export is the only copy of the old
+ * data and the import that follows is what puts it back); each runs its vendor command at most once
+ * per rollback run through a done marker, so a resume never drops a database it already rebuilt;
+ * both refuse to plan unless the vendor script of the upgrade run actually started ({@link
+ * SnapshotSet#vendorScriptStarted()}, or the run's {@code upgrade.json} records it as successful,
+ * the same rule as the plan), since an untouched database must never be rebuilt; the export is
+ * hash-verified before the import;; the database named in the configuration is asked once when
+ * jrsctl can, a warning when it cannot.
  */
 final class DatabaseRestoreSteps {
 
   static final String REBUILD_DATABASE = "rebuild-database";
   static final String REIMPORT_FULL_EXPORT = "reimport-full-export";
   static final String INIT_TARGET_PREFIX = "init-js-db-";
+  static final String DROP_TARGET = "drop-js-db";
+  static final String CREATE_TARGET = "create-js-db";
 
   private DatabaseRestoreSteps() {}
 
@@ -237,7 +242,11 @@ final class DatabaseRestoreSteps {
     }
   }
 
-  /** {@code js-ant init-js-db-<edition>}: drop, create and initialise the old schema. */
+  /**
+   * {@code js-ant drop-js-db}, {@code create-js-db}, {@code init-js-db-<edition>}: drop the
+   * database, create it again and initialise the old schema. {@code drop-js-db} tolerates errors,
+   * so a drop that did not happen shows at {@code create-js-db}, which aborts on "already exists".
+   */
   static final class RebuildDatabase extends DatabaseStep {
     RebuildDatabase(UpgradeRuntime rt, RestoreSteps.Input in) {
       super(rt, in);
@@ -254,12 +263,19 @@ final class DatabaseRestoreSteps {
 
     @Override
     public String title() {
-      return "rebuild the old repository database (js-ant " + target() + ")";
+      return "rebuild the old repository database (js-ant "
+          + DROP_TARGET
+          + ", "
+          + CREATE_TARGET
+          + ", "
+          + target()
+          + ")";
     }
 
     @Override
     public String detail() {
-      return "drops the database js-upgrade-newdb created and initialises the old schema from "
+      return "drops the database js-upgrade-newdb created, creates it again and initialises the old"
+          + " schema from "
           + in.installedBuildomatic()
           + "; the point-B export is re-imported next";
     }
@@ -276,34 +292,52 @@ final class DatabaseRestoreSteps {
         return StepResult.ok();
       }
       Buildomatic b = buildomatic().orElseThrow();
-      VendorRun run =
-          rt.tools()
-              .ant(
-                  b,
-                  target(),
-                  List.of(),
-                  rt.config().vendor().sourceToolsJavaHome(),
-                  out,
-                  Logs.scope(ctx, this));
+      for (String step : List.of(DROP_TARGET, CREATE_TARGET, target())) {
+        VendorRun run =
+            rt.tools()
+                .ant(
+                    b,
+                    step,
+                    List.of(),
+                    rt.config().vendor().sourceToolsJavaHome(),
+                    out,
+                    Logs.scope(ctx, this));
+        Optional<StepResult> failure = judge(run, step);
+        if (failure.isPresent()) {
+          return failure.get();
+        }
+      }
+      return done(
+          ctx,
+          out,
+          "old repository database dropped, created and initialised with js-ant "
+              + String.join(" ", DROP_TARGET, CREATE_TARGET, target()));
+    }
+
+    private Optional<StepResult> judge(VendorRun run, String step) {
       return switch (run) {
         case VendorRun.Completed c ->
             c.ok() && c.reported() == VendorRun.Reported.SUCCEEDED
-                ? done(ctx, out, "old schema initialised with js-ant " + target())
-                : Failures.recoverable(
-                    "js-ant " + target() + " " + c.summary() + ": " + String.join(" | ", c.tail()),
-                    "read the buildomatic log under "
-                        + in.installedBuildomatic()
-                        + "; the database may be half initialised, so restore it from your own"
-                        + " backup or re-run the rollback once the cause is fixed");
+                ? Optional.empty()
+                : Optional.of(
+                    Failures.recoverable(
+                        "js-ant " + step + " " + c.summary() + ": " + String.join(" | ", c.tail()),
+                        "read the buildomatic log under "
+                            + in.installedBuildomatic()
+                            + "; the database may be dropped or half initialised, so restore it"
+                            + " from your own backup or re-run the rollback once the cause is"
+                            + " fixed"));
         case VendorRun.TimedOut t ->
-            Failures.recoverable(
-                "js-ant "
-                    + target()
-                    + " did not finish within "
-                    + t.timeout().toMinutes()
-                    + " minutes",
-                "check for a hung buildomatic process before re-running the rollback");
-        case VendorRun.NotStarted n -> Failures.recoverable(n.reason(), n.remediation());
+            Optional.of(
+                Failures.recoverable(
+                    "js-ant "
+                        + step
+                        + " did not finish within "
+                        + t.timeout().toMinutes()
+                        + " minutes",
+                    "check for a hung buildomatic process before re-running the rollback"));
+        case VendorRun.NotStarted n ->
+            Optional.of(Failures.recoverable(n.reason(), n.remediation()));
       };
     }
   }

@@ -259,6 +259,13 @@ class UpgradeRunTest {
           .contains("--include-server-settings");
       assertThat(f.vendorLogText().indexOf("init-js-db-pro"))
           .isLessThan(f.vendorLogText().indexOf("js-import"));
+      // GA review blocker 8: init-js-db-pro only runs CREATE DDL, so the database must be dropped
+      // and created first, in the vendor's own order
+      String vendorLog = f.vendorLogText();
+      assertThat(vendorLog).contains("drop-js-db").contains("create-js-db");
+      assertThat(vendorLog.indexOf("drop-js-db"))
+          .isLessThan(vendorLog.indexOf("create-js-db"))
+          .isLessThan(vendorLog.indexOf("init-js-db-pro"));
       // ADR-0065 (issue #338): the old version's tools rebuild its database on its own JDK
       assertThat(f.logs())
           .anyMatch(
