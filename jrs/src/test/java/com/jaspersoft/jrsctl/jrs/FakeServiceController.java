@@ -42,7 +42,7 @@ public final class FakeServiceController implements ServiceController {
     this.stopThrowsAfterStopping = true;
   }
 
-  /** Stops time out with the process still up: the state stays RUNNING (GA review #395). */
+  /** Stops time out with the process still up: the state stays RUNNING (GA review #392). */
   public void lingers() {
     this.lingers = true;
   }

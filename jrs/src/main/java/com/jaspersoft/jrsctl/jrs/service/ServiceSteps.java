@@ -100,7 +100,7 @@ public final class ServiceSteps {
   /** Start of the cause when a stop waited out its timeout with the service still up. */
   static final String STOP_TIMEOUT_CAUSE = "service did not stop within";
 
-  /** Marker content: the stop timed out, so the server may be half-stopped (GA review #395). */
+  /** Marker content: the stop timed out, so the server may be half-stopped (GA review #392). */
   private static final String MARKER_STOP_TIMED_OUT = "stop-timed-out";
 
   /** Stops the service unless it is stopped already; a refusal or a timeout is recoverable. */

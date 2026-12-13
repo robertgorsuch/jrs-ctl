@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
-/** GA review #396: only a Tomcat JVM counts as the running Tomcat, not a tail of its log. */
+/** GA review #393: only a Tomcat JVM counts as the running Tomcat, not a tail of its log. */
 class TomcatProcessesTest {
 
   @Test

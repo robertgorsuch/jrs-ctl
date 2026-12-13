@@ -123,7 +123,7 @@ class ServiceStepsTest {
     assertThat(fx.service.state()).isEqualTo(ServiceController.State.RUNNING);
   }
 
-  /** GA review #395: a stop that timed out with the JVM up must not compensate to "rolled back". */
+  /** GA review #392: a stop that timed out with the JVM up must not compensate to "rolled back". */
   @Test
   void should_fail_the_compensation_when_the_stop_timed_out_and_the_service_still_runs() {
     fx.service.lingers();

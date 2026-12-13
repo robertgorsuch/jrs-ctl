@@ -13,7 +13,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** GA review #399: a cascade rollback step id has a colon, which Windows refuses in a file name. */
+/** GA review #396: a cascade rollback step id has a colon, which Windows refuses in a file name. */
 class SqlProgressTest {
 
   @TempDir Path tmp;

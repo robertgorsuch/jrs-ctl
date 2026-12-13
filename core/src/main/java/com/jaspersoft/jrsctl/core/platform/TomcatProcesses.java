@@ -63,7 +63,7 @@ final class TomcatProcesses implements TomcatProcessFinder {
    * -Dcatalina.home/base} property or the Tomcat main class in the command line, or a {@code
    * tomcatN.exe} service wrapper, whose home is two levels above it. The bare word {@code catalina}
    * is not enough: {@code tail -f catalina.out} or {@code less catalina.log} names it too and would
-   * be taken for a running server (GA review #396).
+   * be taken for a running server (GA review #393).
    */
   static Optional<TomcatProcess> describe(long pid, String commandLine, String command) {
     boolean isTomcat =
