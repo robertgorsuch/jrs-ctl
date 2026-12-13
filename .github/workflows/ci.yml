@@ -29,14 +29,47 @@ concurrency:
 # red build. Each build job starts with the format gate so a formatting slip costs seconds.
 
 jobs:
+  # A pull request that changes only Markdown or files under docs/ skips the Windows build leg
+  # (the slowest job); Ubuntu still runs everything, and pushes to main, tags and the weekly run
+  # always build both. No ruleset requires the Windows check, so a skipped leg blocks nothing.
+  changes:
+    name: classify the change
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build_os: ${{ steps.c.outputs.build_os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: c
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          all='["ubuntu-latest","windows-latest"]'
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "build_os=$all" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          other=$(git diff --name-only "$BASE...$HEAD" | grep -Ev '^docs/|\.md$' || true)
+          if [ -z "$other" ]; then
+            echo "docs-only change: Windows build skipped"
+            echo 'build_os=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "build_os=$all" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: build+unit+acceptance (${{ matrix.os }})
+    needs: changes
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(needs.changes.outputs.build_os) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -53,7 +86,7 @@ jobs:
         run: ./mvnw -B -q org.codehaus.mojo:versions-maven-plugin:2.22.0:set -DnewVersion="${GITHUB_REF_NAME#v}" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
       - name: Build, unit tests, acceptance (all phases, needs-jrs/needs-docker excluded)
         shell: bash
-        run: ./mvnw -B verify ${{ startsWith(github.ref, 'refs/tags/v') && '-Prelease' || '' }}
+        run: bash scripts/ci-retry.sh ./mvnw -B verify ${{ startsWith(github.ref, 'refs/tags/v') && '-Prelease' || '' }}
 
   # Issue #188: the two ways a later builder is most likely to differ from `build`. The tree is a
   # `git archive` ZIP unpacked by Python, which, like GitHub's "Download ZIP" opened with most
@@ -93,7 +126,7 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Docker-backed tests
-        run: ./mvnw -B verify -Dexcluded.groups=needs-jrs -Dgroups=needs-docker
+        run: bash scripts/ci-retry.sh ./mvnw -B verify -Dexcluded.groups=needs-jrs -Dgroups=needs-docker
 
   secret-scan:
     name: secret scan (gitleaks)
@@ -157,7 +190,7 @@ jobs:
         if: steps.nvd.outputs.present == 'true'
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
-        run: ./mvnw -B -DskipTests -Pdependency-check org.owasp:dependency-check-maven:aggregate
+        run: bash scripts/ci-retry.sh ./mvnw -B -DskipTests -Pdependency-check org.owasp:dependency-check-maven:aggregate
       # Saved even when the audit failed on an open advisory (see above), but only when it ran:
       # a run that never opened the database would otherwise write a 500 MB copy of the restored
       # cache under a new key and evict the Maven cache (assessment item B9).
@@ -194,7 +227,7 @@ jobs:
         run: ./mvnw -B -q org.codehaus.mojo:versions-maven-plugin:2.22.0:set -DnewVersion="${GITHUB_REF_NAME#v}" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
       - name: Build image, archive, checksum, SBOM (ADR-0003, ADR-0008)
         shell: bash
-        run: ./mvnw -B -Pdist -DskipTests package ${{ startsWith(github.ref, 'refs/tags/v') && '-Prelease' || '' }}
+        run: bash scripts/ci-retry.sh ./mvnw -B -Pdist -DskipTests package ${{ startsWith(github.ref, 'refs/tags/v') && '-Prelease' || '' }}
       - name: Portable smoke on Linux (no JAVA_HOME, minimal PATH; ADR-0003 "clean VM" check)
         if: runner.os == 'Linux'
         shell: bash
@@ -230,7 +263,7 @@ jobs:
       - name: Phase 7 acceptance against the built image (reactor up to acceptance, only the phase7 class)
         # bash on both runners: pwsh splits a dotted -D property at the dot ("Unknown lifecycle phase")
         shell: bash
-        run: ./mvnw -B -pl acceptance -am verify -Dphase=7 -Pdist -Dtest=Phase7DistributionTest -Dsurefire.failIfNoSpecifiedTests=false ${{ startsWith(github.ref, 'refs/tags/v') && '-Prelease' || '' }}
+        run: bash scripts/ci-retry.sh ./mvnw -B -pl acceptance -am verify -Dphase=7 -Pdist -Dtest=Phase7DistributionTest -Dsurefire.failIfNoSpecifiedTests=false ${{ startsWith(github.ref, 'refs/tags/v') && '-Prelease' || '' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jrsctl-${{ matrix.platform }}
