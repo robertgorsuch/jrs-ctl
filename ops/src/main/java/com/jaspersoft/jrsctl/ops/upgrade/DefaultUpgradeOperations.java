@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.jaspersoft.jrsctl.core.compat.CompatMatrix;
 import com.jaspersoft.jrsctl.core.config.Config;
 import com.jaspersoft.jrsctl.core.config.ConfigException;
+import com.jaspersoft.jrsctl.core.config.ConfigLoader;
 import com.jaspersoft.jrsctl.core.config.ConfigWriter;
 import com.jaspersoft.jrsctl.core.engine.CheckResult;
 import com.jaspersoft.jrsctl.core.engine.Plan;
@@ -906,8 +907,12 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
       steps.add(new DatabaseRestoreSteps.RebuildDatabase(rt, in));
       steps.add(new DatabaseRestoreSteps.ReimportFullExport(rt, in));
     }
-    steps.add(ServiceSteps.start(rt, Phases.ROLLBACK, RestoreSteps.START_SERVICE));
-    steps.add(ServiceSteps.waitForServer(rt, Phases.ROLLBACK, RestoreSteps.WAIT_FOR_SERVER));
+    // GA review blocker 7: on a WAR install point-config-at-target moved server.installDir to the
+    // new Tomcat, so `rt` names the server being rolled back FROM. The start and the wait belong to
+    // the Tomcat config.yaml named before the upgrade, which RestoreJrsctlConfig puts back.
+    ServiceRuntime restored = restoredRuntime(runId, set, newTomcat);
+    steps.add(ServiceSteps.start(restored, Phases.ROLLBACK, RestoreSteps.START_SERVICE));
+    steps.add(ServiceSteps.waitForServer(restored, Phases.ROLLBACK, RestoreSteps.WAIT_FOR_SERVER));
     steps.add(new RestoreSteps.RecordRollback(rt, in));
     List<String> warnings = new ArrayList<>();
     if (options.restoreDatabase()) {
@@ -980,6 +985,56 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
     try {
       return set.vendorStartedFrom();
     } catch (IOException e) {
+      return Optional.empty();
+    }
+  }
+
+  /**
+   * The runtime that starts and waits for the server a rollback brings back. It is {@code rt}
+   * unless the configuration already names the new Tomcat of a side-by-side run (a WAR install,
+   * ADR-0063); then it is bound to the Tomcat the saved {@code config.yaml} names. When that Tomcat
+   * cannot be determined the rollback is refused before anything changes, because starting and
+   * waiting for the new Tomcat would report success against the wrong server.
+   */
+  private ServiceRuntime restoredRuntime(String runId, SnapshotSet set, Optional<Path> newTomcat) {
+    Optional<Path> current =
+        rt.config().server().installDir().map(p -> p.toAbsolutePath().normalize());
+    if (newTomcat.isEmpty()
+        || !current.equals(newTomcat.map(p -> p.toAbsolutePath().normalize()))) {
+      return rt;
+    }
+    Optional<Path> previous = previousInstallDir(set);
+    if (previous.isPresent() && !previous.equals(current)) {
+      return new HostTomcatServiceRuntime(rt, previous.get());
+    }
+    throw new UpgradeException(
+        UpgradeException.PRECHECK,
+        "run "
+            + runId
+            + " upgraded into the new Tomcat "
+            + newTomcat.get()
+            + ", which server.installDir now names, and the Tomcat it replaced cannot be found in"
+            + " the saved config.yaml; a rollback would start the new server and report success",
+        "nothing was changed; stop "
+            + newTomcat.get()
+            + " and start the old Tomcat by hand, then run `jrsctl runs abandon "
+            + runId
+            + "`");
+  }
+
+  /** {@code server.installDir} from the config.yaml saved before the upgrade, if it names one. */
+  private static Optional<Path> previousInstallDir(SnapshotSet set) {
+    Path saved = JrsctlConfigSteps.saved(set);
+    if (!Files.isRegularFile(saved)) {
+      return Optional.empty();
+    }
+    try {
+      return new ConfigLoader()
+          .load(saved, Map.of(), Map.of())
+          .server()
+          .installDir()
+          .map(p -> p.toAbsolutePath().normalize());
+    } catch (RuntimeException e) {
       return Optional.empty();
     }
   }
