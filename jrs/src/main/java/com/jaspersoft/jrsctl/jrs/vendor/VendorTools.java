@@ -1,6 +1,7 @@
 package com.jaspersoft.jrsctl.jrs.vendor;
 
 import com.jaspersoft.jrsctl.core.config.ConfigLoader;
+import com.jaspersoft.jrsctl.core.engine.CancellationToken;
 import com.jaspersoft.jrsctl.core.engine.Runner;
 import com.jaspersoft.jrsctl.core.event.Event;
 import com.jaspersoft.jrsctl.core.event.EventSink;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -150,11 +152,18 @@ public final class VendorTools {
   }
 
   /** The run and step the streamed log lines belong to. */
-  public record LogScope(String runId, Optional<String> stepId, String phase) {
+  public record LogScope(
+      String runId, Optional<String> stepId, String phase, BooleanSupplier cancelled) {
     public LogScope {
       Objects.requireNonNull(runId, "runId");
       Objects.requireNonNull(stepId, "stepId");
       Objects.requireNonNull(phase, "phase");
+      Objects.requireNonNull(cancelled, "cancelled");
+    }
+
+    /** A scope whose run cannot be cancelled (status checks outside a run). */
+    public LogScope(String runId, Optional<String> stepId, String phase) {
+      this(runId, stepId, phase, () -> false);
     }
   }
 
@@ -521,7 +530,14 @@ public final class VendorTools {
                   };
               log(sink, scope, level, text);
               record(scope, invocation.script(), line.stream(), text);
-            });
+            },
+            scope.cancelled());
+    if (result.cancelled() || scope.cancelled().getAsBoolean()) {
+      // GA review #398: the process tree was killed for the cancellation, or the console's Ctrl-C
+      // reached the script first and it died with 130; either way this is a cancel, not a tool
+      // failure. The Runner compensates the step and ends the run with exit 5.
+      throw new CancellationToken.CancelledException("interrupted during " + invocation.script());
+    }
     List<String> lines;
     VendorRun.Reported reported;
     VendorRun.Processing processing;

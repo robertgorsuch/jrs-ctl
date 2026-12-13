@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -40,14 +41,31 @@ public interface ProcessRunner {
     }
   }
 
-  record Result(int exitCode, boolean timedOut, Duration elapsed) {
+  /**
+   * How a run ended. {@code cancelled} is set when the caller's cancel supplier turned true and the
+   * process tree was killed because of it (GA review #398); it is never set by a timeout.
+   */
+  record Result(int exitCode, boolean timedOut, Duration elapsed, boolean cancelled) {
+    public Result(int exitCode, boolean timedOut, Duration elapsed) {
+      this(exitCode, timedOut, elapsed, false);
+    }
+
     public boolean ok() {
-      return exitCode == 0 && !timedOut;
+      return exitCode == 0 && !timedOut && !cancelled;
     }
   }
 
   /** Each line of output is delivered to {@code onLine} tagged with its stream. */
   Result run(Request request, Consumer<OutputLine> onLine);
+
+  /**
+   * As {@link #run(Request, Consumer)}, but the process tree is killed soon after {@code cancelled}
+   * turns true and the result says so. The default ignores the supplier, which is what a test fake
+   * needs.
+   */
+  default Result run(Request request, Consumer<OutputLine> onLine, BooleanSupplier cancelled) {
+    return run(request, onLine);
+  }
 
   /**
    * Starts a program and returns without waiting for it: for a launcher such as {@code xdg-open} or
