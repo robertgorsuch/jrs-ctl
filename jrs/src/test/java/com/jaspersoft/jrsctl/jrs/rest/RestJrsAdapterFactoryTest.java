@@ -188,6 +188,34 @@ class RestJrsAdapterFactoryTest {
             .withHeader("Authorization", containing("Basic ")));
   }
 
+  /** GA review blocker 4: tokenLocation: header was ignored and the token went out as ?pp=. */
+  @Test
+  void should_send_the_token_in_a_header_and_never_in_the_url_when_location_is_header() {
+    wm.stubFor(
+        get(urlPathEqualTo(SERVER_INFO_PATH))
+            .willReturn(
+                aResponse()
+                    .withStatus(200)
+                    .withBody("{\"version\":\"10.0.0\",\"edition\":\"PRO\"}")));
+    wm.stubFor(
+        get(urlPathEqualTo("/jasperserver-pro/rest_v2/resources"))
+            .willReturn(aResponse().withStatus(204)));
+    JrsAdapter adapter =
+        new RestJrsAdapterFactory()
+            .connect(
+                TestConfigs.token(base(), Config.TokenLocation.HEADER),
+                resolver(),
+                new Redactor(),
+                platform);
+
+    assertThat(adapter.listFolder("/")).isEmpty();
+
+    wm.verify(
+        getRequestedFor(urlPathEqualTo("/jasperserver-pro/rest_v2/resources"))
+            .withHeader("pp", com.github.tomakehurst.wiremock.client.WireMock.equalTo(PASSWORD)));
+    assertThat(wm.findAll(anyRequestedFor(anyUrl()))).noneMatch(r -> r.getUrl().contains("pp="));
+  }
+
   @Test
   void should_throw_config_exception_when_base_url_missing() {
     assertThatThrownBy(

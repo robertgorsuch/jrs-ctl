@@ -56,4 +56,28 @@ public final class TestConfigs {
         base.backups(),
         base.smoke());
   }
+
+  /** Token mode with the pre-authentication token sent where {@code location} says. */
+  public static Config token(URI baseUrl, Config.TokenLocation location) {
+    Config base = server(baseUrl, Config.AuthMode.TOKEN);
+    Config.Server s = base.server();
+    Config.Server server =
+        new Config.Server(
+            s.baseUrl(),
+            s.webappName(),
+            s.installDir(),
+            s.tomcatDir(),
+            s.buildomaticDir(),
+            s.runAsUser(),
+            new Config.Auth(
+                Config.AuthMode.TOKEN, s.auth().username(), s.auth().passwordRef(), location));
+    return new Config(
+        server,
+        base.service(),
+        base.database(),
+        base.vendor(),
+        base.network(),
+        base.backups(),
+        base.smoke());
+  }
 }

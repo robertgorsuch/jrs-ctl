@@ -43,6 +43,20 @@ class BootstrapHomeTest {
     assertThat(platform.files().isOwnerOnly(nested)).isTrue();
   }
 
+  /** GA review blocker 2: logback creates {@code <home>/logs} before Bootstrap sees the home. */
+  @Test
+  void should_harden_a_home_the_log_file_created_first_when_it_was_missing_at_start(
+      @TempDir Path dir) throws IOException {
+    Path root = dir.resolve("jrsctl");
+    LogFile.configure(new String[] {"--home", root.toString()}, Map.of());
+    Files.createDirectories(root.resolve("logs"));
+
+    Bootstrap.createHome(platform, new JrsctlHome(root));
+
+    assertThat(platform.files().isOwnerOnly(root)).isTrue();
+    assertThat(icacls(root)).noneMatch(line -> line.contains("(I)"));
+  }
+
   @Test
   void should_leave_an_existing_home_alone_when_it_already_exists(@TempDir Path dir)
       throws IOException {

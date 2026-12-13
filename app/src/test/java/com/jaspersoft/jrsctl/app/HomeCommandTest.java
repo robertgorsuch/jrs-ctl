@@ -43,6 +43,32 @@ class HomeCommandTest {
     assertThat(big).isDirectory();
   }
 
+  /** GA review blocker 3: a home that `home set` creates is private to its owner. */
+  @Test
+  void should_make_the_new_home_owner_only_when_the_home_is_set_to_a_missing_directory()
+      throws Exception {
+    Path small = Files.createDirectories(tmp.resolve("small"));
+    Path big = tmp.resolve("big");
+
+    InitCommandTest.Run set =
+        InitCommandTest.run("home", "set", big.toString(), "--home", small.toString());
+
+    assertThat(set.code()).as(set.out() + set.err()).isZero();
+    if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+      assertThat(
+              java.nio.file.attribute.PosixFilePermissions.toString(
+                  Files.getPosixFilePermissions(big)))
+          .isEqualTo("rwx------");
+    } else {
+      // icacls marks inherited entries with (I); a protected owner-only DACL has none
+      Process p = new ProcessBuilder("icacls", big.toString()).redirectErrorStream(true).start();
+      String acl =
+          new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+      p.waitFor();
+      assertThat(acl).doesNotContain("(I)");
+    }
+  }
+
   @Test
   void should_refuse_to_move_when_the_home_still_holds_an_installed_hotfix() throws Exception {
     Path small = Files.createDirectories(tmp.resolve("small"));
