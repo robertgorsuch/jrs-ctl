@@ -9,6 +9,7 @@ import com.jaspersoft.jrsctl.core.engine.RetryPolicy;
 import com.jaspersoft.jrsctl.core.engine.RunOptions;
 import com.jaspersoft.jrsctl.core.engine.RunOutcome;
 import com.jaspersoft.jrsctl.core.engine.Step;
+import com.jaspersoft.jrsctl.core.engine.StepFailure;
 import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.EventSink;
 import com.jaspersoft.jrsctl.core.platform.Platform;
@@ -880,6 +881,7 @@ class UpgradeStepIdempotencyTest {
       StepResult again = step.execute(ctx, f.events::add);
 
       assertThat(again).isInstanceOf(StepResult.Failed.class);
+      assertThat(((StepResult.Failed) again).failure()).isInstanceOf(StepFailure.Fatal.class);
       assertThat(again.toString())
           .contains("never reported back")
           .contains(VendorSteps.ATTEMPT_MARKER);

@@ -844,17 +844,21 @@ final class VendorSteps {
      * crash they are on.
      */
     private StepResult interrupted(Context ctx) {
-      return Failures.recoverable(
+      // Fatal, not recoverable: compensating would restore the old webapp and start the old server
+      // over a database the script may already have migrated or dropped (GA review group 18)
+      return Failures.fatal(
           scriptName()
               + " was started in run "
               + ctx.runId()
               + " and never reported back; whether the repository database was already changed"
               + " (migrated by samedb, dropped and recreated by newdb) is unknown",
-          "read the buildomatic log under "
+          "nothing was rolled back and the old server was not restarted; the run is closed as"
+              + " failed and cannot be resumed. Read the buildomatic log under "
               + in.target().dir()
-              + "; if the upgrade did not run, delete "
+              + " (the attempt marker "
               + attemptMarker(ctx)
-              + " and resume; if it did, roll back with jrsctl upgrade rollback "
+              + " stays as evidence). With --mode samedb restore the database from your backup"
+              + " first if the script ran; then roll the files back with jrsctl upgrade rollback "
               + ctx.runId()
               + " --to-point B",
           List.of(in.webappDir()),
