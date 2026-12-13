@@ -518,6 +518,52 @@ class HotfixCommandTest {
     }
   }
 
+  /** GA review group 24: a signature that is present and fails is never waived, exit 7. */
+  @Test
+  void
+      should_exit_7_and_not_audit_an_override_when_a_present_signature_fails_with_allow_unsigned() {
+    fake.signatureValid = false;
+    fake.signaturePresent = true;
+    fake.planFailure =
+        Optional.of(
+            new com.jaspersoft.jrsctl.ops.hotfix.HotfixException(
+                com.jaspersoft.jrsctl.ops.hotfix.HotfixException.SIGNATURE,
+                "the bundle signature verifies against no trusted key",
+                "add the signer's public key with `jrsctl keys add <name> <file>`"));
+
+    InitCommandTest.Run run = apply("--yes", "--allow-unsigned");
+
+    assertThat(run.code()).as(run.err()).isEqualTo(ExitCodes.SIGNATURE_FAILED);
+    assertThat(run.err()).contains("jrsctl keys add");
+    assertThat(audits(home)).doesNotContain("hotfix.apply.allow-unsigned");
+  }
+
+  @Test
+  void should_not_offer_allow_unsigned_when_a_present_signature_fails() {
+    fake.signatureValid = false;
+    fake.signaturePresent = true;
+
+    InitCommandTest.Run run = apply("--yes");
+
+    assertThat(run.code()).isEqualTo(ExitCodes.SIGNATURE_FAILED);
+    assertThat(run.err()).contains("keys add").doesNotContain("or pass --allow-unsigned");
+  }
+
+  @Test
+  void should_exit_2_with_the_remediation_when_planning_raises_a_hotfix_refusal() {
+    fake.planFailure =
+        Optional.of(
+            new com.jaspersoft.jrsctl.ops.hotfix.HotfixException(
+                com.jaspersoft.jrsctl.ops.hotfix.HotfixException.PRECHECK,
+                "manifest is not valid",
+                "obtain a bundle with a valid manifest"));
+
+    InitCommandTest.Run run = apply("--yes");
+
+    assertThat(run.code()).isEqualTo(ExitCodes.PRECHECK_FAILED);
+    assertThat(run.err()).contains("manifest is not valid").contains("obtain a bundle");
+  }
+
   @Test
   void should_exit_2_when_planning_fails() {
     fake.planFailure = Optional.of(new IllegalStateException("manifest.json is missing"));

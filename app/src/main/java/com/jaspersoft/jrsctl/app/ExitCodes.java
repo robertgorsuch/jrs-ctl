@@ -9,6 +9,7 @@ import com.jaspersoft.jrsctl.core.redact.Redactor;
 import com.jaspersoft.jrsctl.core.secrets.SecretException;
 import com.jaspersoft.jrsctl.jrs.api.JrsUnreachableException;
 import com.jaspersoft.jrsctl.jrs.rest.RestException;
+import com.jaspersoft.jrsctl.ops.hotfix.HotfixException;
 import java.io.PrintWriter;
 import java.util.Arrays;
 import java.util.Map;
@@ -143,7 +144,9 @@ public final class ExitCodes {
         code,
         e.getClass().getSimpleName(),
         messageOf(e),
-        Optional.empty(),
+        e instanceof HotfixException hotfix && !hotfix.remediation().isBlank()
+            ? Optional.of(hotfix.remediation())
+            : Optional.empty(),
         Map.of());
   }
 
@@ -181,6 +184,8 @@ public final class ExitCodes {
         remediation = Optional.of("see " + logFile() + " for the stack trace");
       } else if (ex instanceof RunLockUnavailableException lock) {
         remediation = Optional.of(lock.remediation());
+      } else if (ex instanceof HotfixException hotfix && !hotfix.remediation().isBlank()) {
+        remediation = Optional.of(hotfix.remediation());
       }
       if (jsonRequested(parseResult)) {
         JsonOut.print(
@@ -204,7 +209,8 @@ public final class ExitCodes {
           || ex instanceof LockHeldException
           || ex instanceof RunLockUnavailableException
           || ex instanceof UnsupportedVersionException
-          || ex instanceof UnsupportedPlatformException;
+          || ex instanceof UnsupportedPlatformException
+          || ex instanceof HotfixException;
     }
 
     static String logFile() {
@@ -231,6 +237,10 @@ public final class ExitCodes {
       if (ex instanceof RunLockUnavailableException) {
         // #351: the lock is taken before anything runs, so this is a refusal, not exit 4
         return PRECHECK_FAILED;
+      }
+      if (ex instanceof HotfixException hotfix) {
+        // a failed signature is exit 7, whatever else the hotfix code reports is a refusal
+        return hotfix.exitCode() == HotfixException.SIGNATURE ? SIGNATURE_FAILED : PRECHECK_FAILED;
       }
       if (ex instanceof UnsupportedVersionException) {
         return UNSUPPORTED;

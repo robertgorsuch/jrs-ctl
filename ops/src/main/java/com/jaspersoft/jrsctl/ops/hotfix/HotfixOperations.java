@@ -54,6 +54,7 @@ public interface HotfixOperations {
    * the file as given, against the support portal (ADR-0027).
    */
   record VerifyReport(
+      boolean signaturePresent,
       boolean signatureValid,
       Optional<String> signedBy,
       boolean hashesValid,

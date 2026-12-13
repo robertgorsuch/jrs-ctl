@@ -110,6 +110,7 @@ public final class DefaultHotfixOperations implements HotfixOperations {
             }
           }
           return new VerifyReport(
+              signature.present(),
               signature.valid(),
               signedBy,
               hashProblems.isEmpty(),

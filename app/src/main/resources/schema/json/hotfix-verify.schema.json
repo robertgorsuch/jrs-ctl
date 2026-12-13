@@ -5,6 +5,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "signaturePresent",
     "signatureValid",
     "signedBy",
     "hashesValid",
@@ -17,6 +18,7 @@
     "sha256"
   ],
   "properties": {
+    "signaturePresent": { "type": "boolean", "description": "The bundle carries a SIGNATURE. One that is present but not valid is never waived by --allow-unsigned (exit 7)." },
     "signatureValid": { "type": "boolean" },
     "signedBy": { "type": ["string", "null"] },
     "hashesValid": { "type": "boolean" },

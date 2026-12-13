@@ -75,6 +75,7 @@ public final class FakeHotfixOperations implements HotfixOperations {
   @Override
   public VerifyReport verify(Path bundle) {
     return new VerifyReport(
+        signaturePresent,
         signatureValid,
         signatureValid ? Optional.of("customer") : Optional.empty(),
         hashesValid,
@@ -86,6 +87,9 @@ public final class FakeHotfixOperations implements HotfixOperations {
         official,
         SHA256);
   }
+
+  /** Whether the bundle carries a SIGNATURE at all (a present one that fails is never waived). */
+  public volatile boolean signaturePresent = false;
 
   /** Part of the apply fingerprint; a test changes it to model a server that moved under a plan. */
   public volatile String server = "8.2.0 PRO";
