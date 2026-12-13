@@ -252,6 +252,39 @@ class OfficialHotfixTest {
   }
 
   /**
+   * GA review group 23: the conversion decides add, replace and delete from the files on the server
+   * now, so it is reused only while the installed hotfixes are what they were.
+   */
+  @Test
+  void should_convert_again_when_the_installed_hotfixes_changed_since_the_last_conversion()
+      throws IOException {
+    try (HotfixFixture f = HotfixFixture.create(tmp)) {
+      Path pkg = fullPackage();
+      String first = convertedBundle(f.ops().planApply(pkg, UNSIGNED));
+      assertThat(convertedBundle(f.ops().planApply(pkg, UNSIGNED))).isEqualTo(first);
+
+      assertThat(f.run(f.ops().planApply(pkg, UNSIGNED), "r-key-1"))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      assertThat(
+              f.run(
+                  f.ops()
+                      .planRollback(
+                          "JRSHF-8.2.0-20260730-0457", new HotfixOperations.RollbackOptions(false)),
+                  "r-key-2"))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+
+      assertThat(convertedBundle(f.ops().planApply(pkg, UNSIGNED))).isNotEqualTo(first);
+    }
+  }
+
+  private static String convertedBundle(Plan plan) {
+    return plan.summary().warnings().stream()
+        .filter(w -> w.startsWith("converted to the jrsctl bundle"))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  /**
    * Issue #159: an operator who compared the checksum with the support portal (ADR-0027) passed no
    * flag, so the plan, the verify step and the audit must say the checksum was confirmed, never
    * that --allow-unsigned was given.
