@@ -226,7 +226,8 @@ final class HomeCommand implements Runnable {
         boolean created = !Files.exists(target);
         Files.createDirectories(target);
         if (created) {
-          // #393: a home jrsctl creates is private to its owner, as Bootstrap.createHome makes it;
+          // GA review blocker 3: a home jrsctl creates is private to its owner, as
+          // Bootstrap.createHome makes it;
           // it will hold keys/trusted, config.yaml, state.db and the snapshots
           OwnerOnlyFiles.restrictDirectoryToOwner(Platforms.detect(), target);
         }

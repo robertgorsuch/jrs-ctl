@@ -43,7 +43,7 @@ class BootstrapHomeTest {
     assertThat(platform.files().isOwnerOnly(nested)).isTrue();
   }
 
-  /** GA review #392: logback creates {@code <home>/logs} before Bootstrap sees the home. */
+  /** GA review blocker 2: logback creates {@code <home>/logs} before Bootstrap sees the home. */
   @Test
   void should_harden_a_home_the_log_file_created_first_when_it_was_missing_at_start(
       @TempDir Path dir) throws IOException {

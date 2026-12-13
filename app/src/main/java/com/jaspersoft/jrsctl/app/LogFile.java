@@ -30,8 +30,8 @@ public final class LogFile {
   /**
    * The home this process found missing when it fixed the log location. Logback creates {@code
    * <home>/logs} on its first line, before {@link Bootstrap} runs, so by then the home exists with
-   * inherited permissions; {@link Bootstrap#createHome} uses this to harden it anyway (GA review
-   * #392).
+   * inherited permissions; {@link Bootstrap#createHome} uses this to harden it anyway (GA review GA
+   * review blocker 2).
    */
   private static volatile Path missingAtStart;
 

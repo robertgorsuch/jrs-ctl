@@ -188,7 +188,7 @@ class RestJrsAdapterFactoryTest {
             .withHeader("Authorization", containing("Basic ")));
   }
 
-  /** GA review #394: tokenLocation: header was ignored and the token went out as ?pp=. */
+  /** GA review blocker 4: tokenLocation: header was ignored and the token went out as ?pp=. */
   @Test
   void should_send_the_token_in_a_header_and_never_in_the_url_when_location_is_header() {
     wm.stubFor(

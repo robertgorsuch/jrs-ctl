@@ -43,7 +43,7 @@ class HomeCommandTest {
     assertThat(big).isDirectory();
   }
 
-  /** GA review #393: a home that `home set` creates is private to its owner. */
+  /** GA review blocker 3: a home that `home set` creates is private to its owner. */
   @Test
   void should_make_the_new_home_owner_only_when_the_home_is_set_to_a_missing_directory()
       throws Exception {

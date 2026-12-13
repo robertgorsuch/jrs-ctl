@@ -145,7 +145,8 @@ final class Bootstrap implements AutoCloseable {
     java.nio.file.Path root = home.root();
     if (java.nio.file.Files.isDirectory(root)) {
       // The log file's folder is created by logback before this runs, so a home that did not exist
-      // when the process started exists now with inherited permissions: harden it (#392).
+      // when the process started exists now with inherited permissions: harden it (GA review
+      // blocker 2).
       if (LogFile.wasMissingAtStart(root)) {
         LogFile.clearMissingAtStart();
         hardenHome(platform, root);
