@@ -309,6 +309,38 @@ class RunnerTest {
     assertThat(fx.store.run(RUN).orElseThrow().terminalState()).contains(TerminalState.CANCELLED);
   }
 
+  /** GA review #391: compensation after Ctrl-C used to inherit the cancelled token and abort. */
+  @Test
+  void should_give_each_compensation_a_token_that_is_not_cancelled_when_the_run_was_cancelled() {
+    List<Boolean> cancelledInCompensation = new ArrayList<>();
+    Plan plan =
+        EngineFixture.plan(
+            "p1",
+            fx.step("s1", "apply")
+                .onCompensate(
+                    (ctx, out) -> {
+                      cancelledInCompensation.add(ctx.cancel().isCancelled());
+                      return StepResult.ok();
+                    }),
+            fx.step("s2", "apply")
+                .onExecute(
+                    (ctx, out) -> {
+                      ctx.cancel().cancel("operator pressed Ctrl-C");
+                      ctx.cancel().checkpoint();
+                      return StepResult.ok();
+                    })
+                .onCompensate(
+                    (ctx, out) -> {
+                      cancelledInCompensation.add(ctx.cancel().isCancelled());
+                      return StepResult.ok();
+                    }));
+
+    RunOutcome outcome = run(plan);
+
+    assertThat(outcome).isEqualTo(new RunOutcome.Cancelled("operator pressed Ctrl-C"));
+    assertThat(cancelledInCompensation).containsExactly(false, false);
+  }
+
   @Test
   void should_compensate_succeeded_steps_when_cancelled_between_steps() {
     Plan plan =

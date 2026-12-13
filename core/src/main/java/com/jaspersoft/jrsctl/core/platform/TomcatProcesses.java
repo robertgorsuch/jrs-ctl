@@ -6,7 +6,6 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,6 +26,10 @@ final class TomcatProcesses implements TomcatProcessFinder {
 
   private static final Pattern CATALINA_PROPERTY =
       Pattern.compile("-Dcatalina\\.(home|base)=(?:\"([^\"]+)\"|(\\S+))");
+
+  /** The JVM entry point of a Tomcat started by catalina.sh/bat, ctlscript or a service unit. */
+  private static final String TOMCAT_MAIN_CLASS = "org.apache.catalina.startup.Bootstrap";
+
   private static final Pattern SERVICE_WRAPPER = Pattern.compile("(?i)tomcat\\d*w?\\.exe$");
   private static final Path PROC = Path.of("/proc");
 
@@ -56,12 +59,16 @@ final class TomcatProcesses implements TomcatProcessFinder {
   }
 
   /**
-   * The Tomcat recognised in one process, or empty when it is not a Tomcat: {@code catalina} in the
-   * command line, or a {@code tomcatN.exe} service wrapper, whose home is two levels above it.
+   * The Tomcat recognised in one process, or empty when it is not a Tomcat: a {@code
+   * -Dcatalina.home/base} property or the Tomcat main class in the command line, or a {@code
+   * tomcatN.exe} service wrapper, whose home is two levels above it. The bare word {@code catalina}
+   * is not enough: {@code tail -f catalina.out} or {@code less catalina.log} names it too and would
+   * be taken for a running server (GA review #393).
    */
   static Optional<TomcatProcess> describe(long pid, String commandLine, String command) {
     boolean isTomcat =
-        commandLine.toLowerCase(Locale.ROOT).contains("catalina")
+        CATALINA_PROPERTY.matcher(commandLine).find()
+            || commandLine.contains(TOMCAT_MAIN_CLASS)
             || SERVICE_WRAPPER.matcher(command).find();
     if (!isTomcat) {
       return Optional.empty();

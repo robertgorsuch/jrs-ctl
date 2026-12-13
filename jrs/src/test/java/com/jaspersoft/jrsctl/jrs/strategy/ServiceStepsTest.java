@@ -123,6 +123,41 @@ class ServiceStepsTest {
     assertThat(fx.service.state()).isEqualTo(ServiceController.State.RUNNING);
   }
 
+  /** GA review #392: a stop that timed out and left a dead server must not roll back cleanly. */
+  @Test
+  void should_fail_the_compensation_when_the_stop_timed_out_and_the_server_no_longer_answers() {
+    fx.service.lingers();
+    FakeJrsAdapter dead = new FakeJrsAdapter();
+    dead.refreshIdentityBehaviour =
+        () -> {
+          throw new JrsUnreachableException(
+              URI.create("http://localhost:1/jasperserver-pro"), "connection refused", "", null);
+        };
+    Step stop = stop("apply");
+    Context ctx = fx.context(config, dead);
+
+    StepResult result = stop.execute(ctx, EventSink.discard());
+    StepResult comp = stop.compensate(ctx, EventSink.discard());
+
+    assertThat(result).isInstanceOf(StepResult.Failed.class);
+    assertThat(comp).isInstanceOf(StepResult.Failed.class);
+    assertThat(((StepResult.Failed) comp).failure().cause()).contains("no longer answers");
+    assertThat(fx.service.calls()).containsExactly("stop");
+  }
+
+  /** A stop that timed out with the server still answering is the ordinary clean rollback. */
+  @Test
+  void should_compensate_cleanly_when_the_stop_timed_out_and_the_server_still_answers() {
+    fx.service.lingers();
+    Step stop = stop("apply");
+    Context ctx = ctx();
+
+    stop.execute(ctx, EventSink.discard());
+    StepResult comp = stop.compensate(ctx, EventSink.discard());
+
+    assertThat(comp).isInstanceOf(StepResult.Ok.class);
+  }
+
   @Test
   void should_fail_at_once_with_rights_remediation_when_platform_refuses_stop() {
     fx.service.refuse();

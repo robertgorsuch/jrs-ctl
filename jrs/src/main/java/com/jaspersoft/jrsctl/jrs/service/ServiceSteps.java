@@ -97,6 +97,12 @@ public final class ServiceSteps {
     }
   }
 
+  /** Start of the cause when a stop waited out its timeout with the service still up. */
+  static final String STOP_TIMEOUT_CAUSE = "service did not stop within";
+
+  /** Marker content: the stop timed out, so the server may be half-stopped (GA review #392). */
+  private static final String MARKER_STOP_TIMED_OUT = "stop-timed-out";
+
   /** Stops the service unless it is stopped already; a refusal or a timeout is recoverable. */
   public static StepResult stop(ServiceRuntime rt, BooleanSupplier cancelled) {
     try {
@@ -109,7 +115,8 @@ public final class ServiceSteps {
         return StepResult.ok();
       }
       return recoverable(
-          "service did not stop within "
+          STOP_TIMEOUT_CAUSE
+              + " "
               + rt.serviceTimeout().toSeconds()
               + "s (state "
               + result
@@ -230,6 +237,26 @@ public final class ServiceSteps {
       return ctx.home().runDir(ctx.runId()).resolve(fileSafe(id) + ".stopped");
     }
 
+    /** False only when the server cannot be reached; any answer, even a refusal, is an answer. */
+    private static boolean answers(ServiceRuntime rt) {
+      try {
+        rt.refreshIdentity();
+        return true;
+      } catch (JrsUnreachableException e) {
+        return false;
+      } catch (RuntimeException e) {
+        return true;
+      }
+    }
+
+    private boolean markerSaysStopTimedOut(Context ctx) {
+      try {
+        return MARKER_STOP_TIMED_OUT.equals(Files.readString(marker(ctx), StandardCharsets.UTF_8));
+      } catch (IOException e) {
+        return false;
+      }
+    }
+
     @Override
     public String id() {
       return id;
@@ -283,7 +310,18 @@ public final class ServiceSteps {
             "cannot record the service stop in " + marker(ctx) + ": " + e.getMessage(),
             "check that the run directory is writable; the service was not touched");
       }
-      return stop(rt, ctx.cancel()::isCancelled);
+      StepResult stopped = stop(rt, ctx.cancel()::isCancelled);
+      if (stopped instanceof StepResult.Failed f
+          && f.failure().cause().startsWith(STOP_TIMEOUT_CAUSE)) {
+        // The JVM outlived the stop: Tomcat may have closed its connectors already, so "running"
+        // no longer means "serving". Remember that for the compensation.
+        try {
+          Files.writeString(marker(ctx), MARKER_STOP_TIMED_OUT, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+          log(rt, ctx, out, this, Event.Log.Level.WARN, "cannot update " + marker(ctx));
+        }
+      }
+      return stopped;
     }
 
     @Override
@@ -306,6 +344,18 @@ public final class ServiceSteps {
             Event.Log.Level.INFO,
             "service was not stopped by this run; leaving it as is");
         return StepResult.ok();
+      }
+      if (markerSaysStopTimedOut(ctx)
+          && rt.controller().state() != ServiceController.State.STOPPED
+          && !answers(rt)) {
+        // Starting a service that already reports running does nothing, and reporting "rolled
+        // back" here would leave an operator believing a half-stopped server is serving. A server
+        // that still answers is simply up, which is the ordinary rollback.
+        return recoverable(
+            "the stop timed out and the service still reports running, but the server no longer"
+                + " answers requests",
+            "restart the service by hand (stop the lingering process, then start it), then run"
+                + " `jrsctl doctor`");
       }
       StepResult result = start(rt, ctx.cancel()::isCancelled);
       if (result instanceof StepResult.Ok) {
