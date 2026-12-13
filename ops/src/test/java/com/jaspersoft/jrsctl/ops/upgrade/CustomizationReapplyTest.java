@@ -2,6 +2,7 @@ package com.jaspersoft.jrsctl.ops.upgrade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jaspersoft.jrsctl.core.engine.CheckResult;
 import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Plan;
 import com.jaspersoft.jrsctl.core.engine.RunOptions;
@@ -90,6 +91,36 @@ class CustomizationReapplyTest {
               "plan-customization-reapply-stop-service",
               "plan-customization-reapply-start-service",
               "plan-customization-reapply-wait-for-server");
+    }
+  }
+
+  @Test
+  void should_refuse_the_upgrade_when_a_registered_file_was_edited_after_registration()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path file = registerCustomized(f);
+      UpgradeFixture.write(file, "a=1\nb=changed-in-march\nc=3\n");
+      Plan plan =
+          f.ops().planUpgrade(UpgradeOptions.newdb(UpgradeFixture.NEW_VERSION, f.packageDir));
+
+      CheckResult result =
+          UpgradeFixture.step(plan, "verify-customization-drift").precheck(f.ctx("r-drift"));
+
+      assertThat(result).isInstanceOf(CheckResult.Fail.class);
+      assertThat(((CheckResult.Fail) result).message()).contains(file.toString());
+      assertThat(((CheckResult.Fail) result).remediation()).contains("customizations register");
+    }
+  }
+
+  @Test
+  void should_pass_the_drift_check_when_registered_files_are_unchanged() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      registerCustomized(f);
+      Plan plan =
+          f.ops().planUpgrade(UpgradeOptions.newdb(UpgradeFixture.NEW_VERSION, f.packageDir));
+
+      assertThat(UpgradeFixture.step(plan, "verify-customization-drift").precheck(f.ctx("r-ok")))
+          .isInstanceOf(CheckResult.Pass.class);
     }
   }
 

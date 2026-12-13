@@ -96,7 +96,7 @@ import org.junit.jupiter.api.Test;
  * <tr><td>smoke SmokePlan.DeleteFolder (irreversible)</td>
  *     <td colspan="2">SmokePlanIdempotencyTest#should_delete_the_folder_once_when_delete_folder_executes_twice</td></tr>
  * <tr><td>upgrade PreflightSteps.Doctor, VerifyTargetPackage, ConfirmDbBackup;
- *     VendorPreconditionSteps.Verify; AnalyticsJndiSteps.Check; VerifySteps.Smoke;
+ *     VendorPreconditionSteps.Verify; CustomizationDriftSteps.Verify; AnalyticsJndiSteps.Check; VerifySteps.Smoke;
  *     ServiceSteps.WaitForServer (upgrade suite)</td>
  *     <td colspan="2">UpgradeStepIdempotencyTest#should_not_mutate_when_read_only_upgrade_steps_execute_twice</td></tr>
  * <tr><td>upgrade BackupSteps.FullExport</td>
@@ -417,6 +417,7 @@ class IdempotencyCoverageTest {
           Map.entry(OPS + "upgrade.PreflightSteps$VerifyTargetPackage", U_READ_ONLY),
           Map.entry(OPS + "upgrade.PreflightSteps$ConfirmDbBackup", U_READ_ONLY),
           Map.entry(OPS + "upgrade.VendorPreconditionSteps$Verify", U_READ_ONLY),
+          Map.entry(OPS + "upgrade.CustomizationDriftSteps$Verify", U_READ_ONLY),
           Map.entry(OPS + "upgrade.AnalyticsJndiSteps$Check", U_READ_ONLY),
           Map.entry(
               OPS + "upgrade.BackupSteps$FullExport",

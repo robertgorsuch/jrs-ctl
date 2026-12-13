@@ -551,6 +551,8 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
     steps.add(new PreflightSteps.VerifyTargetPackage(rt, in));
     // review §2.5 (issue #108): the vendor's own preconditions, before anything is stopped
     steps.add(new VendorPreconditionSteps.Verify(rt, in, userHome));
+    // issue #413: a registered file edited since registration would be overwritten at reconcile
+    steps.add(new CustomizationDriftSteps.Verify(rt, in));
     if (options.mode() == Mode.SAMEDB) {
       // newdb's own full export is the backup its rollback rebuilds the database from (ADR-0029);
       // samedb migrates the schema in place, which no export undoes, so it still asks

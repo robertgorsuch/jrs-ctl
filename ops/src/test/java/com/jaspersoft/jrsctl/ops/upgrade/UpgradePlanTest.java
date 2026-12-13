@@ -168,6 +168,7 @@ class UpgradePlanTest {
               "doctor",
               "verify-target-package",
               "verify-vendor-preconditions",
+              "verify-customization-drift",
               "backup-keystore",
               "backup-webapp",
               "backup-config",
@@ -230,6 +231,7 @@ class UpgradePlanTest {
               "doctor",
               "verify-target-package",
               "verify-vendor-preconditions",
+              "verify-customization-drift",
               "confirm-db-backup");
       // samedb migrates the database in place, so the server may serve between the export and
       // the vendor run; only newdb rebuilds the database from that export (review §1.6)
