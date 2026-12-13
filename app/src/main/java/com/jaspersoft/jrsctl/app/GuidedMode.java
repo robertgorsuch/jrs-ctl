@@ -714,7 +714,7 @@ final class GuidedMode {
     List<String> args = new ArrayList<>(List.of(command));
     args.addAll(globalArgs);
     out.println();
-    out.println("Running: jrsctl " + String.join(" ", args));
+    out.println("Running: jrsctl " + ConfigCommand.masked(String.join(" ", args)));
     out.flush();
     int code = runner.apply(args.toArray(String[]::new));
     out.println(

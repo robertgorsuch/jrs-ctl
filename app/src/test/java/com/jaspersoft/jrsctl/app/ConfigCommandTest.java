@@ -64,6 +64,24 @@ class ConfigCommandTest {
     return new ConfigLoader().load(new JrsctlHome(home), Map.of(), Map.of());
   }
 
+  /** GA review: set, unset and --json printed a password held inside database.url in clear. */
+  @Test
+  void should_not_print_a_password_inside_a_value_when_setting_unsetting_or_reporting_json() {
+    String url = "jdbc:sqlserver://db:1433;databaseName=jasperserver;user=js;password=Hunter2xyz";
+    String url2 = "jdbc:sqlserver://db:1433;databaseName=jasperserver;user=js;password=Other9abc";
+
+    InitCommandTest.Run first = jrsctl("config", "set", "database.url", url);
+    InitCommandTest.Run second = jrsctl("config", "set", "database.url", url2);
+    InitCommandTest.Run json = jrsctl("config", "set", "database.url", url, "--json");
+    InitCommandTest.Run unset = jrsctl("config", "unset", "database.url");
+
+    for (InitCommandTest.Run run : List.of(first, second, json, unset)) {
+      assertThat(run.code()).as(run.out() + run.err()).isZero();
+      assertThat(run.out() + run.err()).doesNotContain("Hunter2xyz").doesNotContain("Other9abc");
+    }
+    assertThat(second.out()).contains("database.url");
+  }
+
   @Test
   void should_write_the_new_value_show_old_and_new_and_keep_a_backup_when_setting() {
     InitCommandTest.Run run =
