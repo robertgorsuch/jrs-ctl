@@ -212,7 +212,7 @@ final class ConfigCommand implements Runnable {
             raw = value;
           } else {
             Optional<String> answer =
-                Prompter.line(out, "New value for " + key + " [" + old + "]: ");
+                Prompter.line(out, "New value for " + key + " [" + masked(old) + "]: ");
             if (answer.isEmpty() || answer.get().isEmpty()) {
               out.println("nothing changed");
               out.flush();
@@ -522,19 +522,27 @@ final class ConfigCommand implements Runnable {
     if (global.json()) {
       Map<String, String> json = new LinkedHashMap<>();
       json.put("key", key);
-      json.put("old", old);
-      json.put("new", now);
+      json.put("old", masked(old));
+      json.put("new", masked(now));
       json.put("file", file.toString());
       backup.ifPresent(b -> json.put("backup", b.toString()));
       JsonOut.print(out, json);
       return;
     }
-    out.println(key + ": " + shown(old) + " -> " + shown(now));
+    out.println(key + ": " + shown(masked(old)) + " -> " + shown(masked(now)));
     out.println(
         "wrote "
             + file
             + backup.map(b -> " (previous file saved as " + b.getFileName() + ")").orElse(""));
     out.flush();
+  }
+
+  /**
+   * A value as it may be shown: the redactor masks a password inside it, such as the one in a JDBC
+   * URL, as {@code config show} does (GA review: set, unset and the prompt printed it in clear).
+   */
+  static String masked(String value) {
+    return Redactor.global().redact(value);
   }
 
   private static String shown(String value) {
