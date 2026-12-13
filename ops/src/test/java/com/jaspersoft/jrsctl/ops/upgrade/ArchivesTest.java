@@ -443,4 +443,30 @@ class ArchivesTest {
     assertThat(Archives.entries(Platform.OsFamily.WINDOWS, archive))
         .containsExactly("a.txt", "z.txt");
   }
+
+  /** GA review group 29: a tar header promises a size; a live file may no longer have it. */
+  @Test
+  void should_write_exactly_the_promised_size_when_a_live_file_grew_or_shrank() throws IOException {
+    Path log = tmp.resolve("live.log");
+    Files.writeString(log, "x".repeat(100), StandardCharsets.UTF_8);
+    Archives.LockedFiles locked = new Archives.LockedFiles(false);
+
+    var grew = new java.io.ByteArrayOutputStream();
+    try (Archives.Reader in = locked.open(log).orElseThrow()) {
+      assertThat(in.copyExactly(grew, 60)).hasValueSatisfying(m -> assertThat(m).contains("grew"));
+    }
+    var shrank = new java.io.ByteArrayOutputStream();
+    try (Archives.Reader in = locked.open(log).orElseThrow()) {
+      assertThat(in.copyExactly(shrank, 130))
+          .hasValueSatisfying(m -> assertThat(m).contains("shrank").contains("30"));
+    }
+    var same = new java.io.ByteArrayOutputStream();
+    try (Archives.Reader in = locked.open(log).orElseThrow()) {
+      assertThat(in.copyExactly(same, 100)).isEmpty();
+    }
+
+    assertThat(grew.size()).isEqualTo(60);
+    assertThat(shrank.size()).isEqualTo(130);
+    assertThat(same.size()).isEqualTo(100);
+  }
 }

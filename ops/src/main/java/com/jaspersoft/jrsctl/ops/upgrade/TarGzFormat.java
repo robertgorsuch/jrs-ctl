@@ -78,7 +78,9 @@ final class TarGzFormat implements ArchiveFormat {
             }
             try (Archives.Reader in = reader.get()) {
               tar.putArchiveEntry(entry);
-              in.copyTo(tar);
+              // a file a live server is still writing (a log) may not be the size it had when the
+              // header was made; tar needs exactly that many bytes (GA review group 29)
+              in.copyExactly(tar, entry.getSize()).ifPresent(how -> locked.changed(file, how));
               tar.closeArchiveEntry();
             }
             count[0]++;

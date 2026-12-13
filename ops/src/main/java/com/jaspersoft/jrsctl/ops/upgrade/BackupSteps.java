@@ -605,6 +605,9 @@ final class BackupSteps {
                   + ": another process holds it (--skip-locked-files)");
         }
       }
+      for (String changed : created.changed()) {
+        Logs.warn(rt, ctx, out, this, changed + " (a live file; the backup holds what it could)");
+      }
       Logs.info(
           rt,
           ctx,
