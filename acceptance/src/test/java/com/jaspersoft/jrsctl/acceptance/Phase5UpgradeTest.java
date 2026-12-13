@@ -667,6 +667,27 @@ class Phase5UpgradeTest {
     assertThat(webapp.resolve(MARKER)).doesNotExist();
   }
 
+  /** GA review group 26: a rehearsal nobody confirmed is not "ok" and does not exit 0. */
+  @Test
+  @Order(2)
+  void upgrade_test_without_confirmation_exits_5_and_validates_nothing() throws Exception {
+    Cli.Result declined =
+        cli.runWithEmptyStdin(
+            "upgrade",
+            "--to",
+            targetVersion,
+            "--package",
+            pkg.toString(),
+            "--test",
+            "--home",
+            home.toString(),
+            "--no-color",
+            "--ascii");
+
+    assertThat(declined.exitCode()).as(declined.stdout() + declined.stderr()).isEqualTo(5);
+    assertThat(declined.stdout()).doesNotContain("rehearsal ok");
+  }
+
   @Test
   @Order(2)
   void upgrade_test_rehearses_with_the_vendor_validation_and_changes_nothing() throws Exception {

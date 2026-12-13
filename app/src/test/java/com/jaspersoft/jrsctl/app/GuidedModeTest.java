@@ -26,6 +26,7 @@ class GuidedModeTest {
 
   private final StringWriter text = new StringWriter();
   private final List<List<String>> ran = new ArrayList<>();
+  private java.util.function.ToIntFunction<List<String>> exitCodes = args -> 0;
 
   @AfterEach
   void restore() {
@@ -46,7 +47,7 @@ class GuidedModeTest {
             base,
             args -> {
               ran.add(List.of(args));
-              return 0;
+              return exitCodes.applyAsInt(List.of(args));
             },
             () -> pending,
             () -> Optional.of(tmp.resolve("home").resolve("snapshots")),
@@ -581,6 +582,20 @@ class GuidedModeTest {
             List.of("upgrade", "--to", "10.0.0", "--package", pkg.toString(), "--test"),
             List.of("upgrade", "--to", "10.0.0", "--package", pkg.toString()));
     assertThat(text.toString()).contains("Rehearse with buildomatic's own validation first");
+  }
+
+  /** GA review group 26: a rehearsal the operator declined validated nothing; do not go on. */
+  @Test
+  void should_stop_before_the_upgrade_when_the_rehearsal_was_not_run() throws Exception {
+    Path pkg = Files.createDirectories(tmp.resolve("pkg"));
+    exitCodes = args -> args.contains("--test") ? ExitCodes.CANCELLED : 0;
+
+    guided(List.of(), List.of(), "6", "10.0.0", pkg.toString(), "", "", "", "", "", "q");
+
+    assertThat(ran)
+        .containsExactly(
+            List.of("upgrade", "--to", "10.0.0", "--package", pkg.toString(), "--test"));
+    assertThat(text.toString()).contains("The rehearsal was not run");
   }
 
   @Test

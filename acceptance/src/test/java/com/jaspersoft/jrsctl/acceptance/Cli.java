@@ -95,4 +95,11 @@ final class Cli {
   Result run(String... args) throws IOException, InterruptedException {
     return start(args).result(120);
   }
+
+  /** As {@link #run}, with standard input already at end of input (no answer to any question). */
+  Result runWithEmptyStdin(String... args) throws IOException, InterruptedException {
+    Running running = start(args);
+    running.process().getOutputStream().close();
+    return running.result(120);
+  }
 }

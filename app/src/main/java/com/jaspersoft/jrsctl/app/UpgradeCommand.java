@@ -265,6 +265,12 @@ final class UpgradeCommand implements Callable<Integer> {
                   plan,
                   rollbackAll));
       if (test && !plan) {
+        if (executor.declined()) {
+          // nothing was validated: a pipeline or the guided menu must not take this for a pass
+          out.println("rehearsal not run; nothing was validated");
+          out.flush();
+          return ExitCodes.CANCELLED;
+        }
         if (code == ExitCodes.SUCCESS) {
           out.println("rehearsal ok; nothing changed");
         } else if (code == ExitCodes.FAILED_ROLLED_BACK) {
