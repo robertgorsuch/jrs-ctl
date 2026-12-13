@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.jaspersoft.jrsctl.core.engine.Plan;
 import com.jaspersoft.jrsctl.core.engine.RunOutcome;
 import com.jaspersoft.jrsctl.core.state.HotfixInstalled;
+import com.jaspersoft.jrsctl.core.state.HotfixState;
 import com.jaspersoft.jrsctl.ops.hotfix.HotfixOperations.ApplyOptions;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -79,8 +80,14 @@ class OfficialHotfixTest {
 
   private Path officialPackage(String name, Map<String, String> webapp, Map<String, String> install)
       throws IOException {
+    return officialPackage(name, OUTER_README, webapp, install);
+  }
+
+  private Path officialPackage(
+      String name, String outerReadme, Map<String, String> webapp, Map<String, String> install)
+      throws IOException {
     Map<String, byte[]> outer = new LinkedHashMap<>();
-    outer.put("readme.txt", OUTER_README.getBytes(StandardCharsets.UTF_8));
+    outer.put("readme.txt", outerReadme.getBytes(StandardCharsets.UTF_8));
     outer.put("jasperserver-pro.zip", zipBytes(webapp, WEBAPP_README));
     if (!install.isEmpty()) {
       outer.put("js-install.zip", zipBytes(install, null));
@@ -249,6 +256,64 @@ class OfficialHotfixTest {
       assertThat(f.target(HotfixFixture.BAR)).hasContent(HotfixFixture.BAR_BYTES);
       assertThat(f.target(HotfixFixture.LIB + "new-1.0.jar")).doesNotExist();
     }
+  }
+
+  /** GA review group 22: a later cumulative replaces the installed one instead of being refused. */
+  @Test
+  void should_apply_a_later_cumulative_over_an_earlier_one_and_restore_it_on_rollback()
+      throws IOException {
+    try (HotfixFixture f = HotfixFixture.create(tmp)) {
+      assertThat(f.run(f.ops().planApply(fullPackage(), UNSIGNED), "r-cum-1"))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      Path later =
+          officialPackage(
+              "hotfix_JRSPro8.2.0_cumulative_20260901_0900.zip",
+              OUTER_README.replace("20260730_0457", "20260901_0900"),
+              new LinkedHashMap<>(
+                  Map.of(LIB + "foo-1.2.3.jar", "patched again", LIB + "new-1.0.jar", "newer")),
+              new LinkedHashMap<>());
+
+      RunOutcome outcome = f.run(f.ops().planApply(later, UNSIGNED), "r-cum-2");
+
+      assertThat(outcome).isInstanceOf(RunOutcome.Succeeded.class);
+      assertThat(f.target(HotfixFixture.FOO)).hasContent("patched again");
+      assertThat(f.store().hotfix("JRSHF-8.2.0-20260730-0457"))
+          .get()
+          .extracting(HotfixInstalled::state)
+          .isEqualTo(HotfixState.SUPERSEDED);
+      assertThat(f.store().hotfix("JRSHF-8.2.0-20260901-0900"))
+          .get()
+          .extracting(HotfixInstalled::state)
+          .isEqualTo(HotfixState.INSTALLED);
+
+      RunOutcome undone =
+          f.run(
+              f.ops()
+                  .planRollback(
+                      "JRSHF-8.2.0-20260901-0900", new HotfixOperations.RollbackOptions(false)),
+              "r-cum-3");
+
+      assertThat(undone).isInstanceOf(RunOutcome.Succeeded.class);
+      assertThat(f.target(HotfixFixture.FOO)).hasContent("patched foo");
+      assertThat(f.store().hotfix("JRSHF-8.2.0-20260730-0457"))
+          .get()
+          .extracting(HotfixInstalled::state)
+          .isEqualTo(HotfixState.INSTALLED);
+    }
+  }
+
+  @Test
+  void should_relate_only_later_cumulatives_of_the_same_release() {
+    assertThat(
+            CumulativeChain.supersedes("JRSHF-10.0.0-20260901-0900", "JRSHF-10.0.0-20260730-0457"))
+        .isTrue();
+    assertThat(
+            CumulativeChain.supersedes("JRSHF-10.0.0-20260730-0457", "JRSHF-10.0.0-20260901-0900"))
+        .isFalse();
+    assertThat(
+            CumulativeChain.supersedes("JRSHF-10.0.1-20260901-0900", "JRSHF-10.0.0-20260730-0457"))
+        .isFalse();
+    assertThat(CumulativeChain.supersedes("JRS-10.0.0-HF-0002", "JRS-10.0.0-HF-0001")).isFalse();
   }
 
   /**

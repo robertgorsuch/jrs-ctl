@@ -109,6 +109,8 @@ final class HotfixRecordSteps {
           rt.actor(),
           ApplySteps.AUDIT_APPLIED,
           id + " version " + in.manifest().version() + " in run " + ctx.runId());
+      // a later official cumulative replaces an earlier one (GA review group 22)
+      CumulativeChain.supersedeEarlier(store, rt.actor(), id, ctx.runId());
       try {
         // The swap moved every payload out of staging; what is left is empty directories.
         Trees.deleteRecursively(in.stagingDir(ctx));
@@ -144,6 +146,7 @@ final class HotfixRecordSteps {
           && existing.get().state() == HotfixState.INSTALLED
           && existing.get().installedRunId().equals(ctx.runId())) {
         store.updateHotfixState(id, HotfixState.ROLLED_BACK);
+        CumulativeChain.restoreEarlier(store, id);
         store.audit(
             rt.actor(),
             ApplySteps.AUDIT_ROLLED_BACK,
