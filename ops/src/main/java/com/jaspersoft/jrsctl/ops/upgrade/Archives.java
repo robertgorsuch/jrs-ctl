@@ -87,13 +87,18 @@ final class Archives {
       count = ArchiveFormat.of(os).write(root, raw, cancel, locked);
     }
     Files.move(part, archive, StandardCopyOption.REPLACE_EXISTING);
-    return new Created(count, locked.skipped());
+    return new Created(count, locked.skipped(), locked.changed());
   }
 
-  /** What {@link #create} wrote: the entry count and the files it left out, in walk order. */
-  record Created(long entries, List<Path> skipped) {
+  /**
+   * What {@link #create} wrote: the entry count, the files it left out, in walk order, and a line
+   * for each file whose size changed while it was being archived (a log a live server was still
+   * writing), which holds the bytes up to the size its entry header promised.
+   */
+  record Created(long entries, List<Path> skipped, List<String> changed) {
     Created {
       skipped = List.copyOf(skipped);
+      changed = List.copyOf(changed);
     }
   }
 
@@ -125,6 +130,7 @@ final class Archives {
   static final class LockedFiles {
     private final boolean skip;
     private final List<Path> skipped = new ArrayList<>();
+    private final List<String> changed = new ArrayList<>();
 
     LockedFiles(boolean skip) {
       this.skip = skip;
@@ -150,6 +156,15 @@ final class Archives {
 
     List<Path> skipped() {
       return List.copyOf(skipped);
+    }
+
+    /** Records a file whose size changed while it was archived. */
+    void changed(Path file, String how) {
+      changed.add(file + " " + how);
+    }
+
+    List<String> changed() {
+      return List.copyOf(changed);
     }
   }
 
@@ -177,6 +192,43 @@ final class Archives {
           throw new IOException("cannot read " + file + ": " + e.getMessage(), e);
         }
       }
+    }
+
+    /**
+     * Writes exactly {@code size} bytes, the size an archive entry's header already promised (a tar
+     * header is fixed before the content). A file that grew meanwhile is cut at {@code size}; one
+     * that shrank is padded with zero bytes. Returns what happened, empty when the size held.
+     */
+    Optional<String> copyExactly(OutputStream out, long size) throws IOException {
+      long written = 0;
+      int read = first;
+      while (read != -1 && written < size) {
+        int chunk = (int) Math.min(read, size - written);
+        out.write(buffer, 0, chunk);
+        written += chunk;
+        if (written >= size) {
+          break;
+        }
+        try {
+          read = in.read(buffer);
+        } catch (IOException e) {
+          throw new IOException("cannot read " + file + ": " + e.getMessage(), e);
+        }
+      }
+      if (written < size) {
+        byte[] zeros = new byte[(int) Math.min(BUFFER, size - written)];
+        long missing = size - written;
+        while (written < size) {
+          int chunk = (int) Math.min(zeros.length, size - written);
+          out.write(zeros, 0, chunk);
+          written += chunk;
+        }
+        return Optional.of("shrank while it was archived; " + missing + " byte(s) are zero-filled");
+      }
+      boolean more = (first > size) || in.read() != -1;
+      return more
+          ? Optional.of("grew while it was archived; kept the first " + size + " byte(s)")
+          : Optional.empty();
     }
 
     @Override
