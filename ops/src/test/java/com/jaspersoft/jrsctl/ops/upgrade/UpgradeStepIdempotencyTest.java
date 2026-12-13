@@ -186,6 +186,7 @@ class UpgradeStepIdempotencyTest {
               "doctor",
               "verify-target-package",
               "verify-vendor-preconditions",
+              "verify-customization-drift",
               "full-export-wait-for-server",
               "wait-for-server",
               "check-analytics-jndi",
