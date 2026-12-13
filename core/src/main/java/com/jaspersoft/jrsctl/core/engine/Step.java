@@ -62,6 +62,18 @@ public interface Step {
     return false;
   }
 
+  /**
+   * True when this step's compensation may still run after an earlier compensation of the same
+   * rollback failed, because it does not depend on that earlier one having succeeded. Only the
+   * compensation that restarts the server qualifies (GA review #396): a rollback that stops half
+   * way must still leave the server running, and the operator is told which compensation failed.
+   * Every other compensation is skipped once one has failed, since it may build on state the failed
+   * one was meant to restore.
+   */
+  default boolean compensationSafeAfterFailure() {
+    return false;
+  }
+
   CheckResult precheck(Context ctx);
 
   StepResult execute(Context ctx, EventSink out);

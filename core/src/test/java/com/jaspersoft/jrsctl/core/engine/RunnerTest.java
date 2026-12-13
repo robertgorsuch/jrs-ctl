@@ -185,6 +185,52 @@ class RunnerTest {
   }
 
   @Test
+  void should_still_run_a_safe_compensation_and_skip_the_others_after_a_compensation_fails() {
+    Plan plan =
+        EngineFixture.plan(
+            "p1",
+            fx.step("s1", "apply").stopsTheService().safeAfterCompensationFailure(),
+            fx.step("s2", "apply"),
+            fx.step("s3", "apply")
+                .compensateReturns(
+                    StepResult.failed(StepFailure.recoverable("restore failed", "manual"))),
+            fx.step("s4", "apply")
+                .executeReturns(StepResult.failed(StepFailure.recoverable("boom", "retry"))));
+
+    RunOutcome outcome = run(plan);
+
+    assertThat(outcome).isInstanceOf(RunOutcome.Failed.class);
+    assertThat(((RunOutcome.Failed) outcome).exitCode()).isEqualTo(4);
+    assertThat(((RunOutcome.Failed) outcome).cause()).contains("s3").contains("restore failed");
+    assertThat(fx.trace)
+        .as("s2 is skipped after s3's compensation failed; s1, which restarts the server, runs")
+        .containsExactly(
+            "exec:s1", "exec:s2", "exec:s3", "exec:s4", "comp:s4", "comp:s3", "comp:s1");
+  }
+
+  @Test
+  void should_report_the_first_failure_and_append_a_later_one_when_two_compensations_fail() {
+    Plan plan =
+        EngineFixture.plan(
+            "p1",
+            fx.step("s1", "apply")
+                .safeAfterCompensationFailure()
+                .compensateReturns(
+                    StepResult.failed(StepFailure.recoverable("cannot start", "start by hand"))),
+            fx.step("s2", "apply")
+                .compensateReturns(
+                    StepResult.failed(StepFailure.recoverable("restore failed", "manual"))),
+            fx.step("s3", "apply")
+                .executeReturns(StepResult.failed(StepFailure.recoverable("boom", "retry"))));
+
+    RunOutcome outcome = run(plan);
+
+    String cause = ((RunOutcome.Failed) outcome).cause();
+    assertThat(cause).contains("step s2").contains("restore failed").contains("then s1");
+    assertThat(cause).contains("cannot start");
+  }
+
+  @Test
   void should_report_rollback_incomplete_with_exit_4_when_a_compensation_fails() {
     Path backup = tmp.resolve("backup.zip");
     Plan plan =
