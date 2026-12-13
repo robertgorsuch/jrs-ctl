@@ -181,9 +181,13 @@ final class HotfixCommand implements Runnable {
         items.add(
             ReportItem.fail(
                 "signature",
-                "missing, or not made by a trusted key",
-                "add the signer's public key with `jrsctl keys add`, or use --allow-unsigned"
-                    + " on apply (audited)"));
+                report.signaturePresent()
+                    ? "present, but not made by a trusted key, or altered after signing"
+                    : "missing",
+                report.signaturePresent()
+                    ? "add the signer's public key with `jrsctl keys add`; --allow-unsigned does"
+                        + " not waive a signature that fails to verify"
+                    : "have the bundle signed, or use --allow-unsigned on apply (audited)"));
       }
       items.add(
           report.hashesValid()
@@ -310,12 +314,22 @@ final class HotfixCommand implements Runnable {
                   err,
                   global.json(),
                   ExitCodes.SIGNATURE_FAILED,
-                  "bundle signature is missing or not made by a trusted key",
+                  report.signaturePresent()
+                      ? "bundle signature is not made by a trusted key, or the bundle was altered"
+                          + " after signing"
+                      : "bundle signature is missing",
                   Optional.of(
-                      "add the key with `jrsctl keys add` or pass --allow-unsigned (audited)"));
+                      report.signaturePresent()
+                          ? "add the signer's key with `jrsctl keys add`; --allow-unsigned does"
+                              + " not waive a signature that fails to verify"
+                          : "have the bundle signed, or pass --allow-unsigned (audited)"));
             }
           }
-          if (!report.signatureValid() && allowUnsigned) {
+          options = new HotfixOperations.ApplyOptions(unsigned);
+          // the gate: refuses a present signature that fails (exit 7) whatever the flag says
+          planned = ops.planApply(bundle, options);
+          if (!report.signatureValid() && !report.signaturePresent() && allowUnsigned) {
+            // audited only once the override took effect, never for a refused bundle
             services
                 .stateStore()
                 .get()
@@ -324,8 +338,6 @@ final class HotfixCommand implements Runnable {
                     "hotfix.apply.allow-unsigned",
                     report.manifestId() + " from " + from);
           }
-          options = new HotfixOperations.ApplyOptions(unsigned);
-          planned = ops.planApply(bundle, options);
         } catch (RuntimeException e) {
           return ExitCodes.reportPlanningFailure(out, err, global.json(), e);
         }
