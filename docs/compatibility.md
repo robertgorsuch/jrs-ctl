@@ -23,13 +23,14 @@ What the capabilities mean, and how each is decided:
 
 | Capability | Meaning | Decided by |
 |---|---|---|
-| `EXPORT_ASYNC` | `POST /rest_v2/export` with a polled task, so an export runs with the service up | probed: `GET /rest_v2/export/<probe>/state` answers 200 or 404 |
-| `IMPORT_ASYNC` | `POST /rest_v2/import` with a polled task | probed: `GET /rest_v2/import/<probe>/state` answers 200 or 404 |
-| `ORGS` | multi-tenant organisations exist | probed: `GET /rest_v2/organizations` answers 200 or 204 |
-| `REST_LOGIN` | `POST /rest_v2/login` exists | probed: an empty POST answers anything but 404 or a 5xx |
-| `KEYSTORE_ENCRYPTION` | exported passwords are encrypted with the server keystore (`.jrsks`) | taken from this matrix; not probeable without server configuration |
-| `TOKEN_AUTH` | token authentication is available | taken from this matrix |
-| `PREAUTH` | pre-authentication (`pp`) is available | taken from this matrix |
+| `EXPORT_ASYNC` | `POST /rest_v2/export` with a polled task, so an export runs with the service up | probed: `GET /rest_v2/export/<probe>/state` answers 200, or 404 with a JSON body that carries an `errorCode` (the server names a missing task); an HTML 404, such as a reverse proxy's, counts as absent |
+| `IMPORT_ASYNC` | `POST /rest_v2/import` with a polled task | probed: `GET /rest_v2/import/<probe>/state` answers 200, or 404 with a JSON `errorCode` body, as for `EXPORT_ASYNC` |
+| `ORGS` | multi-tenant organisations exist | probed: `GET /rest_v2/organizations?limit=1` answers 200 or 204 |
+| `REST_LOGIN` | `POST /rest_v2/login` exists | for a version this matrix lists: taken from the matrix (no login is tried without credentials); for any other version: an empty POST answers anything but 404 or a 5xx |
+| `KEYSTORE_ENCRYPTION` | exported passwords are encrypted with the server keystore (`.jrsks`) | taken from this matrix for a listed version; for any other version `GET /rest_v2/keys` answers 200 or 204 |
+| `TOKEN_AUTH` | token authentication is available | taken from this matrix; assumed absent for a version the matrix does not list |
+| `PREAUTH` | pre-authentication (`pp`) is available | taken from this matrix; assumed absent for a version the matrix does not list |
+| `CLUSTERING` | the licence allows other nodes (only adds a warning) | probed: `GET /rest_v2/licenseFeatures` answers 200 with `cl` true; absent on the Community edition (404), on any other status, and on a 200 without licence flags |
 
 A probe the server refuses with HTTP 401 or 403 is not a failed probe: the command stops with exit
 2 naming `server.auth`, because falling back to the vendor tools would stop the service over a
