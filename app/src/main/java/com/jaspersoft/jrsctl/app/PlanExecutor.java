@@ -66,6 +66,7 @@ final class PlanExecutor {
   private final Ansi ansi;
   private final Redactor redactor;
   private final PlanRegistry registry;
+  private boolean declined;
 
   PlanExecutor(
       Services services,
@@ -88,6 +89,15 @@ final class PlanExecutor {
     this.err = Objects.requireNonNull(err, "err");
     this.ansi = Ansi.forStdout(global, env);
     this.redactor = services.redactor();
+  }
+
+  /**
+   * True when the last {@link #execute} ended because the operator answered no to "Run this plan?"
+   * (or stdin ended): nothing ran, which a caller that needs the run to have happened, such as a
+   * rehearsal, must not treat as success (GA review group 26).
+   */
+  boolean declined() {
+    return declined;
   }
 
   /** Shows, confirms and runs a fresh plan; returns the process exit code. */
@@ -139,6 +149,7 @@ final class PlanExecutor {
       if (!Confirm.ask(out, "Run this plan? [y/N] ")) {
         out.println("not run; nothing has changed");
         out.flush();
+        declined = true;
         return ExitCodes.SUCCESS;
       }
     }

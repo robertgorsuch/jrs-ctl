@@ -616,7 +616,13 @@ final class GuidedMode {
         out, "Rehearse with buildomatic's own validation first (changes nothing)? [Y/n] ", true)) {
       List<String> rehearsal = new ArrayList<>(args);
       rehearsal.add("--test");
-      if (execute(rehearsal.toArray(String[]::new)) != ExitCodes.SUCCESS) {
+      int rehearsed = execute(rehearsal.toArray(String[]::new));
+      if (rehearsed == ExitCodes.CANCELLED) {
+        out.println(
+            "The rehearsal was not run, so nothing was validated; stopping before the upgrade.");
+        return;
+      }
+      if (rehearsed != ExitCodes.SUCCESS) {
         out.println("The rehearsal found problems; fix what it reports, then come back.");
         return;
       }
