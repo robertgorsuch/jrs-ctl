@@ -123,6 +123,22 @@ class ServiceStepsTest {
     assertThat(fx.service.state()).isEqualTo(ServiceController.State.RUNNING);
   }
 
+  /** GA review #395: a stop that timed out with the JVM up must not compensate to "rolled back". */
+  @Test
+  void should_fail_the_compensation_when_the_stop_timed_out_and_the_service_still_runs() {
+    fx.service.lingers();
+    Step stop = stop("apply");
+    Context ctx = ctx();
+
+    StepResult result = stop.execute(ctx, EventSink.discard());
+    StepResult comp = stop.compensate(ctx, EventSink.discard());
+
+    assertThat(result).isInstanceOf(StepResult.Failed.class);
+    assertThat(comp).isInstanceOf(StepResult.Failed.class);
+    assertThat(((StepResult.Failed) comp).failure().cause()).contains("may no longer be");
+    assertThat(fx.service.calls()).containsExactly("stop");
+  }
+
   @Test
   void should_fail_at_once_with_rights_remediation_when_platform_refuses_stop() {
     fx.service.refuse();

@@ -17,6 +17,7 @@ public final class FakeServiceController implements ServiceController {
   private final List<String> calls = new ArrayList<>();
   private boolean refuse;
   private boolean stopThrowsAfterStopping;
+  private boolean lingers;
 
   public FakeServiceController(State initial) {
     this.state = initial;
@@ -41,6 +42,11 @@ public final class FakeServiceController implements ServiceController {
     this.stopThrowsAfterStopping = true;
   }
 
+  /** Stops time out with the process still up: the state stays RUNNING (GA review #395). */
+  public void lingers() {
+    this.lingers = true;
+  }
+
   /** Stops behave normally again. */
   public void healStop() {
     this.stopThrowsAfterStopping = false;
@@ -57,6 +63,9 @@ public final class FakeServiceController implements ServiceController {
     if (refuse) {
       throw new ServiceControlException(
           List.of("systemctl", "stop", "jasperserver"), 1, "Access denied");
+    }
+    if (lingers) {
+      return state;
     }
     state = State.STOPPED;
     if (stopThrowsAfterStopping) {
