@@ -302,6 +302,18 @@ public final class Redactor {
     if (!json.equals(value)) {
       out.add(json);
     }
+    // Config and XML files (server.xml, context.xml) hold the value with & < > " ' written as
+    // entities, so a registered password containing one appears escaped there (GA review group 15).
+    String xml =
+        value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;");
+    if (!xml.equals(value)) {
+      out.add(xml);
+    }
     return out;
   }
 }
