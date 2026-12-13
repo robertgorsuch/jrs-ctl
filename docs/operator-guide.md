@@ -296,7 +296,7 @@ Checks a bundle without touching the server: the signature over `manifest.json` 
 - **Mutates:** nothing; read-only. Reads the server's `serverInfo` for applicability.
 - **Rollback:** not applicable.
 - **Exit codes:** 0 when signature, hashes and applicability all pass; **7** when any of them fails; **2** when the bundle cannot be read or the server cannot be reached for applicability.
-- **Flags:** `<bundle>` — the ZIP, a jrsctl bundle or an official Jaspersoft hotfix package; `--json` — the report as JSON (`signatureValid`, `signedBy`, `hashesValid`, `hashProblems`, `applicable`, `applicabilityProblems`, `manifestId`, `title`, `ok`).
+- **Flags:** `<bundle>` — the ZIP, a jrsctl bundle or an official Jaspersoft hotfix package; `--json` — the report as JSON (`signatureValid`, `signedBy`, `hashesValid`, `hashProblems`, `applicable`, `applicabilityProblems`, `manifestId`, `title`, `signaturePresent`, `official`, `sha256`). There is no `ok` field; gate on the exit code.
 
 ### `jrsctl hotfix apply <bundle> [--plan] [--yes] [--allow-unsigned] [--rollback-all] [--json]`
 
@@ -692,7 +692,7 @@ Prints a unified diff between the registered copy of a customised file and the f
 - **Mutates:** nothing; read-only.
 - **Rollback:** not applicable.
 - **Exit codes:** 0 when the file still matches its registered copy; **1** when it differs; **2** when the path is not registered.
-- **Flags:** `<path>` — the registered file; `--json` — `{path, originalSha256, registeredSha256, currentSha256, same, diff}`.
+- **Flags:** `<path>` — the registered file; `--json` — `{path, originalSha256, registeredSha256, currentSha256, identical, lines}`.
 
 ### `jrsctl runs list [--json] [--limit <n>] [--status <status>]... [--operation <name>] [--since <when>]`
 

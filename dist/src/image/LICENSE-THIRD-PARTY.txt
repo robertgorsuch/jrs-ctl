@@ -11,9 +11,11 @@ declares, with versions from the root pom.xml; the second the libraries
 they bring in, with the versions resolved when this file was last
 checked against the build (2.7.1). The CycloneDX
 SBOM published beside each archive lists every component and is the
-authoritative inventory. Each is used under the licence named here; the
-licence texts are inside lib/jrsctl.jar under META-INF/ where the
-upstream project ships them, and at the URLs below.
+authoritative inventory. Each is used under the licence named here. The
+jar carries one META-INF/LICENSE and the merged Apache NOTICE text of the
+libraries that ship one; the full text of every other licence is at the
+URLs below (a complete set of licence texts inside the jar is tracked in
+issue 415 and has not been reviewed by the legal owner).
 
 Library                          Version                       Licence
 -------------------------------- ----------------------------- ----------------------------------------

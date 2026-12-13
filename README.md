@@ -4,7 +4,7 @@
 
 > **Actively maintained.** The current release is [2.9.1](https://github.com/robertgorsuch/jrs-ctl/releases/tag/v2.9.1). Report bugs and requests as GitHub issues ([CONTRIBUTING.md](CONTRIBUTING.md), "Reporting a problem").
 >
-> - Supported: JasperReports Server 7.1 to 10.x on Apache Tomcat, the rows of the bundled compatibility matrix (`core/src/main/resources/compat/matrix.yaml`). `doctor` fails any other version with exit 6 (`--allow-unsupported` turns that into a warning, for diagnosis only), and `upgrade` refuses a path the matrix does not list with exit 6.
+> - Supported: JasperReports Server 7.1 to 10.x on Apache Tomcat, the rows of the bundled compatibility matrix (`core/src/main/resources/compat/matrix.yaml`). Only 10.0.0 PRO on Windows with PostgreSQL has been run against a live server; the other rows rest on recorded or simulated servers and fake vendor scripts (`docs/compatibility.md`, "Verification level"). `doctor` fails any other version with exit 6 (`--allow-unsupported` turns that into a warning, for diagnosis only), and `upgrade` refuses a path the matrix does not list with exit 6.
 > - Each archive bundles a Java 21 runtime; `jrsctl selfcheck` shows which update.
 > - [SECURITY.md](SECURITY.md) says how to check a download.
 
@@ -37,7 +37,7 @@ It comes as one download with everything it needs inside. There is nothing else 
 - **Use an account that is allowed to stop and start the server.** On Windows, open **Command Prompt** with **Run as administrator**. On Linux, use the account that runs the server, or `root`.
 - **Have the JasperReports Server admin password ready** (`superuser` on the Commercial edition, `jasperadmin` on the Community edition; `init` proposes the right one).
 - **No Java to install.** The download includes its own Java, used only by jrsctl. Nothing is installed on the machine, and jrsctl does not change the Java that JasperReports Server uses. For the server's own scripts (buildomatic) jrsctl uses the Java that came with your server, or the one you set as `vendor.javaHome`: Java 8 for 7.x, 11 for 8.x, 17 for 9.x and 10.x.
-- **Supported:** JasperReports Server 7.1 to 10.x, Community and Commercial editions, on Apache Tomcat, on Windows or Linux (64-bit). JBoss EAP, WildFly and servers in containers are not supported: `init` says so and stops (backing up and copying content with `init --remote` still works against them).
+- **Supported:** JasperReports Server 7.1 to 10.x, Community and Commercial editions, on Apache Tomcat, on Windows or Linux (64-bit). Verified live so far: 10.0.0 PRO on Windows with PostgreSQL; try any other combination on a copy first. JBoss EAP, WildFly and servers in containers are not supported: `init` says so and stops (backing up and copying content with `init --remote` still works against them).
 
 ---
 
