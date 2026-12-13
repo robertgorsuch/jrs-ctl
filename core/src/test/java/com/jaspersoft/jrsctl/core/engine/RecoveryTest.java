@@ -98,6 +98,39 @@ class RecoveryTest {
   }
 
   @Test
+  void should_stop_the_service_again_before_resuming_when_its_stop_is_still_in_force() {
+    journalInterruptedAt("s1", "s2", "s3");
+    Plan plan =
+        EngineFixture.plan(
+            "p1",
+            fx.step("s1", "apply").stopsTheService(),
+            fx.step("s2", "apply"),
+            fx.step("s3", "apply"),
+            fx.step("s4", "apply").startsTheService());
+
+    RunOutcome outcome = recovery.resume(plan, RUN, fx.context(RUN), RunOptions.DEFAULT);
+
+    assertThat(outcome).isEqualTo(new RunOutcome.Succeeded());
+    assertThat(fx.trace).containsExactly("exec:s1", "exec:s3", "exec:s4");
+  }
+
+  @Test
+  void should_not_stop_the_service_again_when_a_later_step_already_started_it() {
+    journalInterruptedAt("s1", "s2", "s3");
+    Plan plan =
+        EngineFixture.plan(
+            "p1",
+            fx.step("s1", "apply").stopsTheService(),
+            fx.step("s2", "apply").startsTheService(),
+            fx.step("s3", "apply"));
+
+    RunOutcome outcome = recovery.resume(plan, RUN, fx.context(RUN), RunOptions.DEFAULT);
+
+    assertThat(outcome).isEqualTo(new RunOutcome.Succeeded());
+    assertThat(fx.trace).containsExactly("exec:s3");
+  }
+
+  @Test
   void should_resume_after_the_last_succeeded_step_when_the_run_stopped_between_steps() {
     fx.store.recordRunStart(RUN, "hotfix apply", Optional.empty(), EngineFixture.NOW);
     fx.store.appendTransition(RUN, "s1", "apply", Optional.empty(), "PENDING", Optional.empty());

@@ -47,6 +47,21 @@ public interface Step {
     return true;
   }
 
+  /**
+   * True for a step that stops the server so that later steps may change its files. A resumed run
+   * executes such a step again before continuing when no {@link #startsService} step after it has
+   * succeeded, because a reboot or an operator may have started the server in between (GA review
+   * group 19). The step must be idempotent, as every step is.
+   */
+  default boolean stopsService() {
+    return false;
+  }
+
+  /** True for a step that starts the server again; it closes the bracket a stop step opened. */
+  default boolean startsService() {
+    return false;
+  }
+
   CheckResult precheck(Context ctx);
 
   StepResult execute(Context ctx, EventSink out);
