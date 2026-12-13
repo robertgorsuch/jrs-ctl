@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -100,7 +101,13 @@ public final class DefaultProcessRunner implements ProcessRunner {
 
   @Override
   public Result run(Request request, Consumer<OutputLine> onLine) {
+    return run(request, onLine, () -> false);
+  }
+
+  @Override
+  public Result run(Request request, Consumer<OutputLine> onLine, BooleanSupplier cancelled) {
     requireNonNull(request, "request");
+    requireNonNull(cancelled, "cancelled");
     requireNonNull(onLine, "onLine");
     if (request.command().isEmpty()) {
       throw new IllegalArgumentException("command must not be empty");
@@ -128,8 +135,14 @@ public final class DefaultProcessRunner implements ProcessRunner {
     Thread stderr = pump(process.getErrorStream(), OutputLine.Stream.STDERR, onLine, deliveryLock);
 
     boolean timedOut = false;
+    boolean wasCancelled = false;
     try {
-      if (!waitFor(process, request.timeout())) {
+      WaitEnd end = waitFor(process, request.timeout(), cancelled);
+      if (end == WaitEnd.CANCELLED) {
+        wasCancelled = true;
+        LOG.warn("{} cancelled; destroying process tree", request.command().get(0));
+        destroyTree(process);
+      } else if (end == WaitEnd.TIMED_OUT) {
         timedOut = true;
         LOG.warn(
             "{} did not finish within {}; destroying process tree",
@@ -147,15 +160,38 @@ public final class DefaultProcessRunner implements ProcessRunner {
 
     int exitCode = process.isAlive() ? -1 : process.exitValue();
     Duration elapsed = Duration.ofNanos(System.nanoTime() - startNanos);
-    return new Result(exitCode, timedOut, elapsed);
+    return new Result(exitCode, timedOut, elapsed, wasCancelled);
   }
 
-  private static boolean waitFor(Process process, Duration timeout) throws InterruptedException {
-    if (timeout.isZero() || timeout.isNegative()) {
-      process.waitFor();
-      return true;
+  private enum WaitEnd {
+    EXITED,
+    TIMED_OUT,
+    CANCELLED
+  }
+
+  /** How often a running child is checked against the cancel supplier. */
+  private static final long CANCEL_POLL_MILLIS = 100;
+
+  private static WaitEnd waitFor(Process process, Duration timeout, BooleanSupplier cancelled)
+      throws InterruptedException {
+    boolean unbounded = timeout.isZero() || timeout.isNegative();
+    long deadline = System.nanoTime() + (unbounded ? 0 : timeout.toNanos());
+    while (true) {
+      if (cancelled.getAsBoolean()) {
+        return WaitEnd.CANCELLED;
+      }
+      long sliceMillis = CANCEL_POLL_MILLIS;
+      if (!unbounded) {
+        long leftMillis = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+        if (leftMillis <= 0) {
+          return process.isAlive() ? WaitEnd.TIMED_OUT : WaitEnd.EXITED;
+        }
+        sliceMillis = Math.min(sliceMillis, leftMillis);
+      }
+      if (process.waitFor(sliceMillis, TimeUnit.MILLISECONDS)) {
+        return WaitEnd.EXITED;
+      }
     }
-    return process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
   }
 
   private static void destroyTree(Process process) {

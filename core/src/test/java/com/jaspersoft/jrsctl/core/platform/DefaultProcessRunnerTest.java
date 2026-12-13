@@ -46,6 +46,24 @@ class DefaultProcessRunnerTest {
     assertThat(runner.launch(List.of("jrsctl-no-such-program-" + System.nanoTime()))).isPresent();
   }
 
+  /** GA review #398: the child tree is killed soon after the cancel supplier turns true. */
+  @Test
+  void should_kill_the_child_and_report_cancelled_when_the_supplier_turns_true() {
+    List<ProcessRunner.OutputLine> lines = new CopyOnWriteArrayList<>();
+    long cancelAt = System.nanoTime() + Duration.ofMillis(500).toNanos();
+    long start = System.nanoTime();
+
+    ProcessRunner.Result result =
+        runner.run(
+            helper("sleep", Duration.ofMinutes(5)), lines::add, () -> System.nanoTime() > cancelAt);
+
+    Duration wall = Duration.ofNanos(System.nanoTime() - start);
+    assertThat(result.cancelled()).isTrue();
+    assertThat(result.timedOut()).isFalse();
+    assertThat(result.ok()).isFalse();
+    assertThat(wall).isLessThan(Duration.ofSeconds(20));
+  }
+
   @Test
   void should_report_timeout_and_kill_child_when_it_outlives_the_budget() {
     List<ProcessRunner.OutputLine> lines = new CopyOnWriteArrayList<>();

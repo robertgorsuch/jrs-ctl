@@ -43,7 +43,8 @@ public final class Steps {
 
   /** The run and step a vendor tool's streamed output belongs to. */
   public static VendorTools.LogScope scope(Context ctx, Step step) {
-    return new VendorTools.LogScope(ctx.runId(), Optional.of(step.id()), step.phase());
+    return new VendorTools.LogScope(
+        ctx.runId(), Optional.of(step.id()), step.phase(), ctx.cancel()::isCancelled);
   }
 
   public static StepResult recoverable(String cause, String nextAction) {

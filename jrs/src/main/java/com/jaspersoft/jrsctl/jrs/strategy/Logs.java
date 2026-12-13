@@ -32,6 +32,7 @@ final class Logs {
   }
 
   static VendorTools.LogScope scope(Context ctx, Step step) {
-    return new VendorTools.LogScope(ctx.runId(), Optional.of(step.id()), step.phase());
+    return new VendorTools.LogScope(
+        ctx.runId(), Optional.of(step.id()), step.phase(), ctx.cancel()::isCancelled);
   }
 }

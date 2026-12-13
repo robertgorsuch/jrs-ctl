@@ -1,6 +1,7 @@
 package com.jaspersoft.jrsctl.jrs.vendor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -377,6 +378,33 @@ class VendorToolsTest {
 
     assertThat(VendorTools.withheldNames(inherited, Set.of("jrs_password")))
         .containsExactlyInAnyOrder("JRSCTL_PASSPHRASE", "jrsctl_home", "JRS_PASSWORD");
+  }
+
+  /**
+   * GA review #398: a console Ctrl-C reaches the script's process group first and it dies with 130;
+   * with the run cancelled that is a cancellation, not a tool failure.
+   */
+  @Test
+  void should_throw_cancelled_when_the_run_is_cancelled_and_the_script_dies() {
+    runner.exit(130, "interrupted");
+    Path out = tmp.resolve("c.zip");
+    ExportRequest r =
+        export(
+            ExportRequest.Scope.REPOSITORY,
+            Set.of("/a"),
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            out);
+    VendorTools.LogScope cancelled =
+        new VendorTools.LogScope("run-1", Optional.of("export.js-export"), "export", () -> true);
+
+    assertThatThrownBy(
+            () -> tools().export(buildomatic, r, out, Optional.of(javaHome), sink, cancelled))
+        .isInstanceOf(com.jaspersoft.jrsctl.core.engine.CancellationToken.CancelledException.class);
   }
 
   @Test
