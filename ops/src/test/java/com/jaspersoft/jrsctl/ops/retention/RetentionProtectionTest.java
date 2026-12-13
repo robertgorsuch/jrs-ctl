@@ -89,10 +89,39 @@ class RetentionProtectionTest {
 
     RetentionProtection.Protected p = RetentionProtection.compute(store);
 
-    assertThat(p.runIds()).containsExactly("r-up2");
+    // r-up1 is replaced by r-up2; r-up3 failed after it, so its backups stay (GA review group 21)
+    assertThat(p.runIds()).containsExactlyInAnyOrder("r-up2", "r-up3");
     assertThat(p.reasons().get("r-up2")).isEqualTo("most recent successful upgrade");
     assertThat(RetentionProtection.latestSuccessfulUpgrade(store).map(r -> r.runId()))
         .contains("r-up2");
+  }
+
+  @Test
+  void should_protect_a_rolled_back_upgrade_until_a_later_upgrade_succeeds() {
+    run("r-up-old", "upgrade", T0, Optional.of(TerminalState.ROLLED_BACK));
+    run("r-up-new", "upgrade", T0.plusSeconds(3600), Optional.of(TerminalState.ROLLED_BACK));
+
+    assertThat(RetentionProtection.compute(store).runIds())
+        .containsExactlyInAnyOrder("r-up-old", "r-up-new");
+
+    run("r-up-ok", "upgrade", T0.plusSeconds(7200), Optional.of(TerminalState.SUCCEEDED));
+
+    assertThat(RetentionProtection.compute(store).runIds()).containsExactly("r-up-ok");
+  }
+
+  @Test
+  void should_protect_a_run_whose_rollback_was_incomplete_until_the_operation_succeeds() {
+    store.recordRunStart("r-hf-bad", "hotfix.apply", Optional.empty(), T0);
+    store.recordRunEnd("r-hf-bad", T0.plusSeconds(60), TerminalState.FAILED, 4);
+    run("r-exp", "export", T0.plusSeconds(120), Optional.of(TerminalState.FAILED));
+
+    RetentionProtection.Protected p = RetentionProtection.compute(store);
+
+    assertThat(p.runIds()).containsExactly("r-hf-bad");
+
+    run("r-hf-ok", "hotfix.apply", T0.plusSeconds(3600), Optional.of(TerminalState.SUCCEEDED));
+
+    assertThat(RetentionProtection.compute(store).runIds()).doesNotContain("r-hf-bad");
   }
 
   @Test
