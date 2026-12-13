@@ -263,13 +263,15 @@ final class HotfixCommand implements Runnable {
           if (!report.signatureValid() && report.official()) {
             // ADR-0027: an official package has no signature to check; the operator compares
             // its checksum with the support portal instead, and that answer is audited
-            out.println(
+            // --json keeps standard output to JSON documents, so the line goes to standard error
+            PrintWriter notice = global.json() ? err : out;
+            notice.println(
                 "Official Jaspersoft package "
                     + report.manifestId()
                     + ", SHA-256 "
                     + report.sha256()
                     + ".");
-            out.flush();
+            notice.flush();
             if (!allowUnsigned) {
               if (global.json() || global.nonInteractive()) {
                 return ExitCodes.fail(
