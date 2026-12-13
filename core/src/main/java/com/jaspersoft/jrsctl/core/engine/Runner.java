@@ -549,16 +549,50 @@ public final class Runner {
       return start;
     }
 
-    /** Compensates the given step indices in reverse order; stops at the first failure. */
+    /**
+     * Compensates the given step indices in reverse order. After the first failure only steps whose
+     * compensation is {@linkplain Step#compensationSafeAfterFailure() safe after a failure} still
+     * run (the service restart); the others are skipped and logged. The first failure is the one
+     * reported, with any later failure appended to its cause.
+     */
     private Optional<RollbackFailure> compensate(List<Integer> indices) {
       List<Step> steps = plan.steps();
+      Optional<RollbackFailure> first = Optional.empty();
       for (int k = indices.size() - 1; k >= 0; k--) {
-        Optional<RollbackFailure> rf = compensateOne(steps.get(indices.get(k)));
-        if (rf.isPresent()) {
-          return rf;
+        Step step = steps.get(indices.get(k));
+        if (first.isPresent() && !step.compensationSafeAfterFailure()) {
+          emit(
+              new Event.Log(
+                  now(),
+                  runId,
+                  Optional.of(step.id()),
+                  step.phase(),
+                  Event.Log.Level.WARN,
+                  "compensation of "
+                      + step.id()
+                      + " skipped: compensation of "
+                      + first.get().stepId()
+                      + " failed"));
+          continue;
+        }
+        Optional<RollbackFailure> rf = compensateOne(step);
+        if (rf.isEmpty()) {
+          continue;
+        }
+        if (first.isEmpty()) {
+          first = rf;
+        } else {
+          List<Path> backups = new ArrayList<>(first.get().backups());
+          backups.addAll(rf.get().backups());
+          first =
+              Optional.of(
+                  new RollbackFailure(
+                      first.get().stepId(),
+                      first.get().cause() + "; then " + rf.get().stepId() + ": " + rf.get().cause(),
+                      backups));
         }
       }
-      return Optional.empty();
+      return first;
     }
 
     private Optional<RollbackFailure> compensateOne(Step step) {

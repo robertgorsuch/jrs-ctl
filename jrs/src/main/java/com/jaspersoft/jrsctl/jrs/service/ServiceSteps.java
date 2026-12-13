@@ -267,6 +267,13 @@ public final class ServiceSteps {
       return true;
     }
 
+    // The compensation of a stop is a start; it does not read anything an earlier compensation
+    // restored, and leaving the server down is the worse outcome (GA review #396).
+    @Override
+    public boolean compensationSafeAfterFailure() {
+      return true;
+    }
+
     @Override
     public String title() {
       return "stop the JasperReports Server service";

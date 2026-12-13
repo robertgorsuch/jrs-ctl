@@ -66,6 +66,14 @@ class ServiceStepsTest {
     return ServiceSteps.stop(runtime, phase, phase + ".stop-service");
   }
 
+  @Test
+  void should_run_the_stop_compensation_after_another_compensation_failed_but_not_the_start() {
+    assertThat(stop("apply").compensationSafeAfterFailure())
+        .as("the compensation of a stop restarts the server")
+        .isTrue();
+    assertThat(start("apply").compensationSafeAfterFailure()).isFalse();
+  }
+
   private Step start(String phase) {
     return ServiceSteps.start(runtime, phase, phase + ".start-service");
   }

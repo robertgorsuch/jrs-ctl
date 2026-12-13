@@ -18,6 +18,7 @@ public final class FakeStep implements Step {
   private boolean irreversible = false;
   private boolean stopsService = false;
   private boolean startsService = false;
+  private boolean safeAfterCompensationFailure = false;
   private boolean rollbackAllOnFailure = false;
   private RetryPolicy retryPolicy = RetryPolicy.NONE;
   private Function<Context, CheckResult> precheck = ctx -> CheckResult.pass();
@@ -59,6 +60,16 @@ public final class FakeStep implements Step {
   @Override
   public boolean startsService() {
     return startsService;
+  }
+
+  public FakeStep safeAfterCompensationFailure() {
+    this.safeAfterCompensationFailure = true;
+    return this;
+  }
+
+  @Override
+  public boolean compensationSafeAfterFailure() {
+    return safeAfterCompensationFailure;
   }
 
   public FakeStep failureRollsBackAll() {

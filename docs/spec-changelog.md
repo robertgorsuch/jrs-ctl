@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-13 (the restart compensation survives a failed one; ADR-0069, GA review #391, #396)
+
+- §6.4: after a compensation fails, the compensation of a stop-service step (the restart) still runs; the other remaining compensations are skipped and logged. The run still ends with exit 4.
+
 ## Draft 1.2 amendment — 2026-11-19 (global options before the command name; issue #354)
 
 - §5.1: a global option given before the command name now reaches the command (it was parsed and silently dropped: `jrsctl --home <dir> runs list` used the default home while the log went to `<dir>`). Given in both places, the one after the command name wins; `--set` entries are merged. The log file follows the last `--home`.
