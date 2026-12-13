@@ -93,6 +93,24 @@ class SmokeOperationTest {
     }
   }
 
+  /** GA review group 28: the export probe is one sample resource, never all of /public. */
+  @Test
+  void should_export_only_the_sample_resource_and_warn_when_it_is_missing() throws Exception {
+    try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {
+      SmokeReport report = op(fake).run(SmokeOptions.DEFAULT);
+
+      assertThat(byName(report).get("export").detail()).contains(SmokeOperation.DEFAULT_REPORT_URI);
+      assertThat(fake.adapter.calls).anyMatch(c -> c.startsWith("startExport"));
+
+      fake.adapter.missingResources.add(SmokeOperation.DEFAULT_REPORT_URI);
+      fake.adapter.calls.clear();
+      SmokeReport second = op(fake).run(SmokeOptions.DEFAULT);
+
+      assertThat(byName(second).get("export").status()).isEqualTo(Status.WARN);
+      assertThat(fake.adapter.calls).noneMatch(c -> c.startsWith("startExport"));
+    }
+  }
+
   @Test
   void should_fail_report_when_output_is_not_a_pdf() throws Exception {
     try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {
