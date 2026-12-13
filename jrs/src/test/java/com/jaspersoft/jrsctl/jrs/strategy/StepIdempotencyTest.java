@@ -223,16 +223,49 @@ class StepIdempotencyTest {
   @Test
   void should_leave_nothing_when_download_export_compensates_twice() throws IOException {
     Context ctx = ctx();
+    RunFiles.write(RunFiles.in(ctx, RunFiles.EXPORT_HANDLE), "exp-1");
     Files.createDirectories(output.getParent());
-    Files.writeString(output, "archive");
     Files.writeString(RunFiles.partOf(output), "partial");
     Step download = new DownloadExport(output);
+    executeOk(download, ctx);
 
     compensateOk(download, ctx);
     compensateOk(download, ctx);
 
     assertThat(output).doesNotExist();
     assertThat(RunFiles.partOf(output)).doesNotExist();
+  }
+
+  /** GA review group 20: an archive that was already at --out is not this run's to delete. */
+  @Test
+  void should_keep_the_earlier_archive_when_download_export_compensates_without_writing()
+      throws IOException {
+    Context ctx = ctx();
+    Files.createDirectories(output.getParent());
+    Files.writeString(output, "last night's export");
+    Step download = new DownloadExport(output);
+
+    compensateOk(download, ctx);
+
+    assertThat(output).hasContent("last night's export");
+  }
+
+  @Test
+  void should_put_the_earlier_archive_back_when_download_export_compensates_after_replacing_it()
+      throws IOException {
+    Context ctx = ctx();
+    RunFiles.write(RunFiles.in(ctx, RunFiles.EXPORT_HANDLE), "exp-1");
+    Files.createDirectories(output.getParent());
+    Files.writeString(output, "last night's export");
+    Step download = new DownloadExport(output);
+    executeOk(download, ctx);
+    executeOk(download, ctx);
+    assertThat(Files.readAllBytes(output)).isEqualTo(AsyncAdapter.BYTES);
+
+    compensateOk(download, ctx);
+    compensateOk(download, ctx);
+
+    assertThat(output).hasContent("last night's export");
   }
 
   @Test

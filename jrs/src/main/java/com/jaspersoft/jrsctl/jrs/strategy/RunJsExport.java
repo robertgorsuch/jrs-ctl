@@ -123,6 +123,7 @@ final class RunJsExport implements Step {
             List.of(part),
             VendorTools.outputHint("js-export") + ", then run again");
       }
+      RunFiles.keepPrevious(ctx, "export", output);
       RunFiles.replace(part, output);
       Logs.info(out, ctx, this, "exported " + size + " bytes to " + output);
       return StepResult.ok();
@@ -163,7 +164,7 @@ final class RunJsExport implements Step {
     Path part = RunFiles.partOf(request.output());
     try {
       RunFiles.delete(part);
-      RunFiles.delete(request.output());
+      RunFiles.undoWrite(ctx, "export", request.output());
       return StepResult.ok();
     } catch (IOException e) {
       return Failures.recoverable(

@@ -55,6 +55,39 @@ final class RunFiles {
     }
   }
 
+  /**
+   * Called before this run writes {@code target}: moves a file that is already there into the run
+   * directory (once) and records that the run is about to write, so {@link #undoWrite} can put the
+   * earlier file back, and deletes only what this run created (GA review group 20).
+   */
+  static void keepPrevious(Context ctx, String tag, Path target) throws IOException {
+    Path previous = in(ctx, "previous-" + tag);
+    Files.createDirectories(previous.getParent());
+    // a repeated execute finds this run's own earlier output; only a file the run did not write
+    // is "previous"
+    if (Files.isRegularFile(target)
+        && !Files.exists(previous)
+        && !Files.isRegularFile(in(ctx, "wrote-" + tag))) {
+      Files.move(target, previous, StandardCopyOption.REPLACE_EXISTING);
+    }
+    write(in(ctx, "wrote-" + tag), "wrote");
+  }
+
+  /**
+   * The compensation of a write after {@link #keepPrevious}: puts back the file the run found, or
+   * deletes {@code target} when the run created it; leaves a file this run never touched alone.
+   */
+  static void undoWrite(Context ctx, String tag, Path target) throws IOException {
+    Path previous = in(ctx, "previous-" + tag);
+    Path wrote = in(ctx, "wrote-" + tag);
+    if (Files.isRegularFile(previous)) {
+      replace(previous, target);
+    } else if (Files.isRegularFile(wrote)) {
+      Files.deleteIfExists(target);
+    }
+    Files.deleteIfExists(wrote);
+  }
+
   /** {@code <file>.part}: where a download or export is written before the final rename. */
   static Path partOf(Path file) {
     return file.resolveSibling(file.getFileName() + ".part");
