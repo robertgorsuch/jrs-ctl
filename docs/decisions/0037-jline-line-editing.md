@@ -107,3 +107,7 @@ product, so dependency-check's version-range match catches every JLine artifact 
 regardless of module). The clean fix is still the version bump rather than a suppression: it is a
 same-minor-line patch release with no expected breaking change, and it removes the flag entirely
 instead of asserting the finding is safe to ignore.
+
+## Amendment 2026-12-12 (GA review #399)
+
+The terminal is built with `nativeSignals(false)`. By default JLine installs native handlers for INT and the other signals with the default action, so a Ctrl-C after the "Run this plan?" prompt (the terminal stays built for the process) ended the JVM without running the shutdown hook that cancels the run and compensates it. With the option off, the JVM's own handler runs the hooks and `RunGuard` applies. A Ctrl-C typed while a prompt is being read is still a key to the line reader, which reports `UserInterruptException`, as before. `SystemTerminalTest` pins the builder choice; Ctrl-C after a prompt on a real console remains a manual release check (Linux terminal and Windows Terminal).
