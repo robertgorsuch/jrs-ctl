@@ -35,6 +35,18 @@ A probe the server refuses with HTTP 401 or 403 is not a failed probe: the comma
 2 naming `server.auth`, because falling back to the vendor tools would stop the service over a
 wrong password.
 
+## Verification level
+
+The matrix says what jrsctl accepts, not what has been proven. As of this page:
+
+| Level | What it covers |
+|---|---|
+| Run against a live server | 10.0.0 PRO on Windows with PostgreSQL (the build machine's own installation). |
+| Recorded server | One recording per matrix row; only the 10.0.0 PRO recording was captured from a real install, the other rows are synthesised from their `serverInfo` fixtures. |
+| Fake vendor scripts only | Upgrade and rollback paths, the Linux service paths, and the other items under "Stubbed or deferred components" in `docs/BUILD_STATUS.md`. |
+
+Run a command you have not run before on a copy of your server first.
+
 ## Upgrade paths
 
 The target must be strictly newer than the source and the pair must appear here; anything else is
