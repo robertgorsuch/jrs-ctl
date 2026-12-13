@@ -258,7 +258,9 @@ final class PlanExecutor {
             worker,
             SHUTDOWN_GRACE,
             RunGuard.RENDER_GRACE,
-            Runtime.getRuntime()::halt);
+            Runtime.getRuntime()::halt,
+            ctx.runId(),
+            System.err);
     Thread hook = new Thread(guard::onShutdown, "jrsctl-shutdown");
     Runtime.getRuntime().addShutdownHook(hook);
     RunState.markStarted();

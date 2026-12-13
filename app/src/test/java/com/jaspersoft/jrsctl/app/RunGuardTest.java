@@ -58,8 +58,9 @@ class RunGuardTest {
   }
 
   @Test
-  void should_halt_with_cancelled_when_the_worker_ignores_the_cancel_and_nothing_is_rendered()
-      throws Exception {
+  void
+      should_halt_with_recovery_required_when_the_worker_ignores_the_cancel_and_nothing_is_rendered()
+          throws Exception {
     CancellationToken cancel = new CancellationToken();
     CountDownLatch release = new CountDownLatch(1);
     Thread worker =
@@ -75,14 +76,25 @@ class RunGuardTest {
     worker.setDaemon(true);
     worker.start();
     List<Integer> halted = new CopyOnWriteArrayList<>();
+    java.io.ByteArrayOutputStream errBytes = new java.io.ByteArrayOutputStream();
     RunGuard guard =
-        new RunGuard(cancel, worker, Duration.ofMillis(200), Duration.ofMillis(200), halted::add);
+        new RunGuard(
+            cancel,
+            worker,
+            Duration.ofMillis(200),
+            Duration.ofMillis(200),
+            halted::add,
+            "r-20261212-101500-0001",
+            new java.io.PrintStream(errBytes, true, java.nio.charset.StandardCharsets.UTF_8));
 
     long start = System.nanoTime();
     guard.onShutdown();
     long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
 
-    assertThat(halted).containsExactly(ExitCodes.CANCELLED);
+    // GA review #397: a worker still inside a step is not a clean cancel
+    assertThat(halted).containsExactly(ExitCodes.RECOVERY_REQUIRED);
+    assertThat(errBytes.toString(java.nio.charset.StandardCharsets.UTF_8))
+        .contains("jrsctl runs recover r-20261212-101500-0001");
     assertThat(guard.wasRendered()).isFalse();
     assertThat(elapsedMillis).as("bounded by the two grace periods").isLessThan(3_000);
     release.countDown();
