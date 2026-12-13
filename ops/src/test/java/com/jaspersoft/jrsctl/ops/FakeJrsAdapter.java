@@ -57,6 +57,7 @@ public final class FakeJrsAdapter implements JrsAdapter {
   public HealthReport health = new HealthReport(true, Duration.ofMillis(5), List.of());
   public final Map<String, List<String>> folders = new HashMap<>();
   public final Set<String> missingReports = new HashSet<>();
+  public volatile boolean brokenReportEngine = false;
   public byte[] reportBytes = fakePdf(2048);
   public boolean schedulerReachable = true;
   public Optional<RuntimeException> loginFailure = Optional.empty();
@@ -195,7 +196,15 @@ public final class FakeJrsAdapter implements JrsAdapter {
   public Path runReportToPdf(String reportUri, Path target) {
     calls.add("runReportToPdf " + reportUri);
     if (missingReports.contains(reportUri)) {
-      throw new IllegalStateException("404 report " + reportUri + " not found");
+      throw new com.jaspersoft.jrsctl.jrs.rest.RestException(
+          404,
+          "GET",
+          "/rest_v2/reports" + reportUri + ".pdf",
+          "report " + reportUri + " not found");
+    }
+    if (brokenReportEngine) {
+      throw new com.jaspersoft.jrsctl.jrs.rest.RestException(
+          500, "GET", "/rest_v2/reports" + reportUri + ".pdf", "internal server error");
     }
     write(target, reportBytes);
     return target;

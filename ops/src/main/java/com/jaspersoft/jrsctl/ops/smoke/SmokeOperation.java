@@ -20,6 +20,7 @@ import com.jaspersoft.jrsctl.jrs.api.JrsAdapter;
 import com.jaspersoft.jrsctl.jrs.api.JrsUnreachableException;
 import com.jaspersoft.jrsctl.jrs.api.ServerIdentity;
 import com.jaspersoft.jrsctl.jrs.api.Session;
+import com.jaspersoft.jrsctl.jrs.rest.RestException;
 import com.jaspersoft.jrsctl.ops.ReportItem;
 import com.jaspersoft.jrsctl.ops.Services;
 import java.io.IOException;
@@ -170,14 +171,29 @@ public final class SmokeOperation {
           .orElseGet(
               () ->
                   ReportItem.pass("report", uri + " rendered to PDF (" + size(target) + " bytes)"));
+    } catch (RestException e) {
+      if (e.status() == 404) {
+        // the sample report is not on this server: nothing was exercised, which is not a fault
+        return ReportItem.warn(
+            "report",
+            uri + " could not be run: " + e.getMessage(),
+            "set smoke.reportUri to a report that exists on this server");
+      }
+      return reportEngineFailed(uri, e);
     } catch (IOException | RuntimeException e) {
-      return ReportItem.warn(
-          "report",
-          uri + " could not be run: " + e.getMessage(),
-          "set smoke.reportUri to a report that exists on this server");
+      return reportEngineFailed(uri, e);
     } finally {
       deleteQuietly(target);
     }
+  }
+
+  /** A report that exists but did not render: the report engine is what is broken (GA review). */
+  private static ReportItem reportEngineFailed(String uri, Exception e) {
+    return ReportItem.fail(
+        "report",
+        uri + " could not be run: " + e.getMessage(),
+        "check the server log for the report run; the server answered but could not render a"
+            + " report");
   }
 
   private static ReportItem scheduler(JrsAdapter adapter) {

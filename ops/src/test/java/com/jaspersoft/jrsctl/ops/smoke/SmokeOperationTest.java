@@ -77,6 +77,22 @@ class SmokeOperationTest {
     }
   }
 
+  /** GA review group 27: a report engine that answers 500 is a failed smoke, not a warning. */
+  @Test
+  void should_fail_report_when_the_server_cannot_render_a_report_that_exists() throws Exception {
+    try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {
+      fake.adapter.brokenReportEngine = true;
+
+      SmokeReport report = op(fake).run(SmokeOptions.DEFAULT);
+
+      ReportItem item = byName(report).get("report");
+      assertThat(item.status()).isEqualTo(Status.FAIL);
+      assertThat(item.detail()).contains("internal server error");
+      assertThat(item.remediation()).contains("server log").doesNotContain("smoke.reportUri");
+      assertThat(report.exitCode()).isEqualTo(2);
+    }
+  }
+
   @Test
   void should_fail_report_when_output_is_not_a_pdf() throws Exception {
     try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {

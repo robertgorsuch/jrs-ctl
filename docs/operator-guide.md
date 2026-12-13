@@ -227,7 +227,7 @@ The `vendor` item checks `js-export`, `js-import` and `js-ant` in the installed 
 
 ### `jrsctl smoke [--mutating] [--fail-on warn|fail] [--junit <file>] [--json]`
 
-Exercises the server end to end: login, repository listing, a sample report run to PDF (`smoke.reportUri`, a missing sample report is a WARN not a FAIL), a scheduler query and an export round trip. The same checks form the `verify` phase at the end of an upgrade.
+Exercises the server end to end: login, repository listing, a sample report run to PDF (`smoke.reportUri`, a sample report that is not on the server (HTTP 404) is a WARN not a FAIL; any other error, such as HTTP 500 from a report engine that cannot render, is a FAIL), a scheduler query and an export round trip. The same checks form the `verify` phase at the end of an upgrade.
 
 - **Mutates:** nothing by default. With `--mutating` it additionally creates, runs and deletes a temporary report under `/temp` as a journaled plan with rollback, like any other mutating command (plan, confirmation, run lock).
 - **Rollback:** `--mutating` deletes the temporary resource in its compensation; a failed deletion is reported with the resource uri to remove by hand.
