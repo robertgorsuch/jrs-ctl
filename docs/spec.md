@@ -274,7 +274,7 @@ Rules:
 ### 5.8 Redaction
 
 - `RedactingFilter` applied to all log appenders, event payloads, support bundles, and `--json` output.
-- Patterns: configured secret values in raw, Base64, URL-encoded and JSON-string-escaped forms (the JSON outputs serialise first and redact afterwards, so a value holding `"` or `\` appears there escaped); a value made only of letters is masked in its raw form only where no letter, digit or underscore touches it, so a word secret does not mangle identifiers that contain it (`org.postgresql`) or spell itself out around the mask (#199); `password=`; `Authorization:`; JSESSIONID; bearer tokens; keystore passwords.
+- Patterns: configured secret values in raw, Base64, URL-encoded and JSON-string-escaped forms (JSON is redacted as a tree, not as text: a text value under a field named like a secret, such as `password`, `storepass`, `keypass`, `authorization` or `jsessionid` with an optional `.escapeXML`, is masked whole, and the text rules run on every other value and field name, so the output stays valid JSON and a value holding `"` or `\` cannot split a mask; `passwordRef` and `passwords` are not secrets; #369); a value made only of letters is masked in its raw form only where no letter, digit or underscore touches it, so a word secret does not mangle identifiers that contain it (`org.postgresql`) or spell itself out around the mask (#199); `password=`; `Authorization:`; JSESSIONID; bearer tokens; keystore passwords.
 - Test: any string registered as a secret must not appear in any output stream in any of the three encodings (property-based test with jqwik).
 
 ### 5.9 Event model

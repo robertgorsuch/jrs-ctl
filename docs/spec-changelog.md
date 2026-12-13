@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-13 (JSON redaction is by tree; issue #369, GA review #239)
+
+- §5.8: the redaction of `--json` output, event payloads, support-bundle JSON and JSON log lines is done on the parsed tree (`Redactor.redact(JsonNode)`), not by text rules over the serialised form, which is what 2.9.1 shipped. A change that goes back to serialise-then-redact reopens the 2.9.1 leak.
+
 ## Draft 1.2 amendment — 2026-11-19 (global options before the command name; issue #354)
 
 - §5.1: a global option given before the command name now reaches the command (it was parsed and silently dropped: `jrsctl --home <dir> runs list` used the default home while the log went to `<dir>`). Given in both places, the one after the command name wins; `--set` entries are merged. The log file follows the last `--home`.
