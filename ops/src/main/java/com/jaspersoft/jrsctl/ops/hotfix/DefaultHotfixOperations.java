@@ -176,7 +176,14 @@ public final class DefaultHotfixOperations implements HotfixOperations {
             .orElse(Config.WebappName.JASPERSERVER_PRO.yamlValue());
     String sourceHash = hash(given);
     Path out =
-        rt.home().runs().resolve("hotfix-official-" + sourceHash.substring(0, 16) + ".jrsctl.zip");
+        rt.home()
+            .runs()
+            .resolve(
+                "hotfix-official-"
+                    + sourceHash.substring(0, 16)
+                    + "-"
+                    + conversionKey(paths, webappName)
+                    + ".jrsctl.zip");
     notes.add(
         "official package "
             + given.getFileName()
@@ -586,6 +593,40 @@ public final class DefaultHotfixOperations implements HotfixOperations {
       return Optional.of(rt.identity());
     } catch (JrsUnreachableException | RestException | ConfigException e) {
       return Optional.empty();
+    }
+  }
+
+  /** Bumped when the converter derives different actions or paths from the same package. */
+  private static final String CONVERTER_VERSION = "2";
+
+  /**
+   * What a conversion depends on besides the package: the converter, the layout it maps paths into
+   * and the hotfixes the ledger says are installed, since the actions (add or replace) and the
+   * deletions come from the files that are on the server now. A rollback, another apply, an upgrade
+   * or a corrected {@code server.tomcatDir} therefore converts again instead of reusing the
+   * manifest of an installation that no longer exists (GA review group 23).
+   */
+  private String conversionKey(HotfixPaths paths, String webappName) {
+    StringBuilder state = new StringBuilder();
+    state
+        .append(CONVERTER_VERSION)
+        .append('|')
+        .append(webappName)
+        .append('|')
+        .append(paths.installDir().toAbsolutePath().normalize())
+        .append('|')
+        .append(paths.tomcatDir().toAbsolutePath().normalize());
+    rt.store().hotfixes().stream()
+        .map(h -> h.id() + ":" + h.state() + ":" + h.installedRunId())
+        .sorted()
+        .forEach(h -> state.append('|').append(h));
+    try {
+      MessageDigest md = MessageDigest.getInstance("SHA-256");
+      return HexFormat.of()
+          .formatHex(md.digest(state.toString().getBytes(StandardCharsets.UTF_8)))
+          .substring(0, 12);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 is mandatory in every JRE", e);
     }
   }
 
