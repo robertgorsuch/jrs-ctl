@@ -225,7 +225,8 @@ final class HotfixVerifySteps {
                       manifest.id() + " is already installed (run " + h.installedRunId() + ")"));
       for (HotfixFile owned : store.filesOwnedBy(in.touched())) {
         if (!owned.hotfixId().equals(manifest.id())
-            && !manifest.requires().contains(owned.hotfixId())) {
+            && !manifest.requires().contains(owned.hotfixId())
+            && !CumulativeChain.supersedes(manifest.id(), owned.hotfixId())) {
           problems.add(
               owned.path()
                   + " is owned by installed hotfix "

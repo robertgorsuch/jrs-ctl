@@ -382,6 +382,8 @@ final class RollbackSteps {
       }
       if (row.get().state() != HotfixState.ROLLED_BACK) {
         store.updateHotfixState(in.id(), HotfixState.ROLLED_BACK);
+        // the files of an earlier cumulative this one replaced are back (GA review group 22)
+        CumulativeChain.restoreEarlier(store, in.id());
         store.audit(rt.actor(), ApplySteps.AUDIT_ROLLED_BACK, in.id() + " in run " + ctx.runId());
       }
       return StepResult.ok();
