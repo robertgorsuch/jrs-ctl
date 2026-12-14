@@ -521,9 +521,13 @@ public final class UpgradeFixture implements AutoCloseable {
             + "if errorlevel 1 exit /b 1\r\n"
             + "if exist \"%~dp0..\\"
             + CREATE_KEYSTORE
-            + "\" echo "
+            + "\" (echo "
             + KEYSTORE_WARNING
-            + "\r\n"
+            + " & echo new-keystore> \""
+            + keystoreDir.resolve(".jrsks")
+            + "\" & echo new-properties> \""
+            + keystoreDir.resolve(".jrsksp")
+            + "\")\r\n"
             + "if exist \"%~dp0..\\"
             + FAIL_AFTER_COPY
             + "\" (echo BUILD FAILED after copying the webapp & exit /b 3)\r\n"
@@ -559,6 +563,10 @@ public final class UpgradeFixture implements AutoCloseable {
             + CREATE_KEYSTORE
             + "\" ]; then echo \""
             + KEYSTORE_WARNING
+            + "\"; echo new-keystore > \""
+            + keystoreDir.resolve(".jrsks")
+            + "\"; echo new-properties > \""
+            + keystoreDir.resolve(".jrsksp")
             + "\"; fi\n"
             + "if [ -f \"$(dirname \"$0\")/../"
             + FAIL_AFTER_COPY

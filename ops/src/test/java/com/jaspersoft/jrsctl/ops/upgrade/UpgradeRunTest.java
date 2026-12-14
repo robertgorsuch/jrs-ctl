@@ -606,6 +606,12 @@ class UpgradeRunTest {
       assertThat(outcome).as(String.join("\n", f.logs())).isInstanceOf(RunOutcome.RolledBack.class);
       assertThat(((RunOutcome.RolledBack) outcome).cause()).contains("created a new keystore");
       assertThat(f.logs()).anyMatch(m -> m.contains("backup-keystore restored from"));
+      // GA review #251: the log line is not proof; the files themselves must be the saved ones,
+      // after the vendor script overwrote both
+      assertThat(UpgradeFixture.read(f.keystoreDir.resolve(".jrsks")).strip())
+          .isEqualTo("keystore-bytes");
+      assertThat(UpgradeFixture.read(f.keystoreDir.resolve(".jrsksp")).strip())
+          .isEqualTo("keystore-properties");
       assertThat(f.fake.platform.controller.events).endsWith("stop", "start");
     }
   }
