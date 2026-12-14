@@ -24,7 +24,7 @@ Jackson (databind, dataformat-yaml,
   datatype-jsr310, datatype-jdk8,
   core)                          ${jackson.version}            Apache License 2.0
 SLF4J API                        ${slf4j.version}              MIT License
-Logback (classic, core)          ${logback.version}            LGPL 2.1 (dual with EPL 1.0)
+Logback (classic, core)          ${logback.version}            LGPL 2.1 (dual with EPL 2.0)
 logstash-logback-encoder         ${logstash-logback.version}   Apache License 2.0
 sqlite-jdbc (Xerial)             ${sqlite-jdbc.version}        Apache License 2.0 (SQLite: public domain)
 json-schema-validator (networknt) ${json-schema-validator.version} Apache License 2.0
@@ -56,6 +56,8 @@ Bundled Java runtime (runtime/)
   notices are in runtime/legal/.
 
 Licence texts
+  The upstream licence files of Logback, JLine and semver4j are in licenses/.
+  (Logback's names its two licences and does not reproduce their text.)
   Apache License 2.0     https://www.apache.org/licenses/LICENSE-2.0
   Eclipse Public License https://www.eclipse.org/legal/epl-2.0/ (2.0), https://www.eclipse.org/legal/epl-v10.html (1.0)
   MIT License            https://opensource.org/license/mit
