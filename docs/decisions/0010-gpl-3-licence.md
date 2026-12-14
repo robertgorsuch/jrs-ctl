@@ -1,6 +1,6 @@
 # ADR-0010: jrsctl is licensed under GPL-3.0-only
 
-Status: accepted, pending Actian legal review · Date: 2026-09-11 · Spec: §13.3, §20
+Status: accepted by the maintainer; Actian legal review not obtained, judged not needed by the maintainer on 2026-12-13 (#416) · Date: 2026-09-11 · Spec: §13.3, §20
 
 ## Context
 The repository carried two licences. `LICENSE` (commit `ea4c870`, added through GitHub on 2026-09-10) is the GNU General Public License, version 3. The README's "License" section, generated with the first build and never reviewed, said "Copyright (c) 2026 Actian Corporation. All rights reserved. Licensed under the Apache License, Version 2.0." The root pom, the shipped `README.txt`, `LICENSE-THIRD-PARTY.txt` and `CONTRIBUTING.md` said nothing; the spec has no licence section. GitHub, the SBOM and everyone who cloned the repository saw GPL-3.0; anyone who read the README saw Apache-2.0 under an all-rights-reserved line that contradicts both. The portable image shipped the third-party notices but not the product's own licence text, which GPL-3.0 §4 and §5 require with every copy. Found as the licence contradiction in `docs/reviews/2026-09-10-codebase-assessment.md`.
@@ -16,4 +16,20 @@ Bundled libraries that offer a choice of licence are used under their GPL-compat
 Apache-2.0, as the README claimed, is a permissive licence that would let the tool be embedded in proprietary tooling without source obligations. It is workable with the same dependency set. It is not what was published, and adopting it now would mean the copyright holder relicensing code that is already public under GPL-3.0; that is the holder's decision to make, not a contradiction to paper over. Keeping both statements was not an option.
 
 ## Consequences
-The repository says one thing everywhere, and two tests keep it so. No per-file licence headers are added: `LICENSE` and the pom govern, and 430 headers would be noise the tests do not need. The status "pending Actian legal review" is deliberate: this ADR records the maintainer's choice and makes the repository consistent with it. If Actian's legal review chooses differently, this ADR is superseded and the same five files, the pom, the image and the two tests change together.
+The repository says one thing everywhere, and two tests keep it so. No per-file licence headers are added: `LICENSE` and the pom govern, and 430 headers would be noise the tests do not need. This ADR records the maintainer's choice and makes the repository consistent with it; an Actian legal review was first expected and, on 2026-12-13, judged not needed by the maintainer. If Actian or its legal owner chooses differently later, this ADR is superseded and the same five files, the pom, the image and the two tests change together.
+
+## Maintainer statement, 2026-12-13 (issue #416)
+
+The maintainer states how the project is published and what it promises. This records the intent. It is not a legal owner's decision: none was sought. On 2026-12-13 the maintainer closed #416 as not needed, so no Actian legal review is pending.
+
+- jrsctl is maintained in a public GitHub repository, so it is open source and free of charge.
+- No maintenance and no support is available until the tool is taken into the Jaspersoft roadmap, possibly with JasperReports Server 11 (end of Q1 2027). That is a plan, not a commitment of any date or outcome.
+
+## Open questions, not pursued
+
+These follow from the statement above and from this ADR. They were not put to a legal owner and have no answer; they are kept so that whoever later moves the code into another product sees them. They are questions, not advice.
+
+1. Is `GPL-3.0-only` with the line "Copyright (c) 2026 Actian Corporation" acceptable for the public repository, as published since 2026-09?
+2. If the code may later move into JasperReports Server, which has a commercial edition, how does `GPL-3.0-only` bear on that? Actian can relicense its own code, but this ADR accepts contributions under the same licence with no contributor licence agreement, so contributions from anyone else could not be relicensed by Actian alone. Should contributions stop, or a licence agreement start, before the first outside contribution?
+3. Do the public statements that the tool is "actively maintained" (README, `SECURITY.md`) and gives security fixes fit a position of "no maintenance and no support"? The wording should say the same thing in every place.
+
