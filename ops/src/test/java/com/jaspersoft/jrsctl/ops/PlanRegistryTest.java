@@ -49,6 +49,12 @@ class PlanRegistryTest {
 
     assertThat(args.get("id").asText()).isEqualTo("hf-2024-01");
     assertThat(args.get("cascade").asBoolean()).isTrue();
+    assertThat(args.has("chain")).as("no chain stored unless one was resolved").isFalse();
+    JsonNode withChain =
+        tree(PlanRegistry.rollbackArgs("hf-2024-01", true, List.of("hf-b", "hf-2024-01")));
+    assertThat(withChain.get("chain"))
+        .extracting(JsonNode::asText)
+        .containsExactly("hf-b", "hf-2024-01");
   }
 
   @Test

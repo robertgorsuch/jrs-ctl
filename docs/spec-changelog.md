@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-14 (an interrupted cascade rollback rebuilds from its stored chain; GA review #41)
+
+- §8.3: `hotfix rollback` stores the resolved chain (`chain`, newest first) in the run's arguments, and `runs recover` rebuilds the plan from it. Before, the chain was recomputed from the ledger, where the hotfixes the interrupted run had already rolled back no longer counted as installed, so the rebuilt plan differed and recovery refused. Runs stored without a chain recompute it as before.
+
 ## Draft 1.2 amendment — 2026-12-14 (recovery rebuilds the run that was confirmed; GA review #39, #43)
 
 - §6.6: the stored arguments of a run now carry `rollbackAll` (when `--rollback-all` was given), which `runs recover --resume` applies again, and the SHA-256 of the hotfix bundle (`bundleSha256`) or import archive (`archiveSha256`). Recovery refuses to rebuild the plan when that file was replaced or can no longer be read; the message names both hashes and the way out (`runs abandon`). Arguments stored by earlier versions carry neither and are not checked.

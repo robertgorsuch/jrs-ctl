@@ -44,8 +44,21 @@ public interface HotfixOperations {
     }
   }
 
-  /** Options for {@code hotfix rollback}. */
-  record RollbackOptions(boolean cascade) {}
+  /**
+   * Options for {@code hotfix rollback}. {@code chain} is the resolved list of hotfix ids to roll
+   * back, newest first, when a run already fixed it: {@code runs recover} rebuilds the plan from it
+   * instead of recomputing it from hotfix states the interrupted run has already changed. Empty
+   * means "work it out now".
+   */
+  record RollbackOptions(boolean cascade, List<String> chain) {
+    public RollbackOptions {
+      chain = List.copyOf(chain);
+    }
+
+    public RollbackOptions(boolean cascade) {
+      this(cascade, List.of());
+    }
+  }
 
   /**
    * What verification found. {@code official} is true for an official Jaspersoft package
@@ -79,6 +92,14 @@ public interface HotfixOperations {
   Plan planApply(Path bundle, ApplyOptions options);
 
   Plan planRollback(String hotfixId, RollbackOptions options);
+
+  /**
+   * The ids {@link #planRollback} would roll back, newest first, for storing with the run; empty
+   * when an implementation cannot say, in which case recovery recomputes it.
+   */
+  default List<String> rollbackChain(String hotfixId, RollbackOptions options) {
+    return List.of();
+  }
 
   List<HotfixInstalled> list();
 
