@@ -253,17 +253,24 @@ public final class Runner {
     private RunOutcome journalFailed(JournalException e) {
       String cause = "the run journal could not be written: " + describe(e);
       String nextAction =
-          "the state of run "
-              + runId
-              + " is unknown until state.db is writable again; run jrsctl doctor, then"
-              + " jrsctl runs recover "
-              + runId
-              + " --resume or --rollback";
-      RunOutcome.Failed outcome = new RunOutcome.Failed(cause, mutated, nextAction, List.of());
-      try {
-        ended(TerminalState.FAILED, outcome.exitCode());
-      } catch (JournalException again) {
-        // the journal is what failed; the pending row is what runs recover will find
+          mutated
+              ? "the state of run "
+                  + runId
+                  + " is unknown until state.db is writable again; run jrsctl doctor, then"
+                  + " jrsctl runs recover "
+                  + runId
+                  + " --resume or --rollback"
+              : "nothing was changed; run jrsctl doctor, then run the command again";
+      // After a change the run is left pending: ending it FAILED would make `runs recover`, the
+      // very command advised, refuse it as already ended (GA review #37).
+      RunOutcome.Failed outcome =
+          new RunOutcome.Failed(cause, mutated, nextAction, List.of(), mutated);
+      if (!mutated) {
+        try {
+          ended(TerminalState.FAILED, outcome.exitCode());
+        } catch (JournalException again) {
+          // the journal is what failed; there was nothing to recover
+        }
       }
       emit(
           new Event.RunFailed(

@@ -125,9 +125,11 @@ final class ProgressRenderer implements EventSink {
             yield icon(Icon.FAIL)
                 + " run "
                 + runId
-                + (f.rollbackIncomplete()
-                    ? " failed; rollback incomplete, manual action required"
-                    : " failed before any change");
+                + (f.recoveryRequired()
+                    ? " left pending: its journal could not be written, recovery required"
+                    : f.rollbackIncomplete()
+                        ? " failed; rollback incomplete, manual action required"
+                        : " failed before any change");
           }
           case RunOutcome.Cancelled c -> {
             rows.add(new String[] {"cause", "cancelled: " + c.reason()});
