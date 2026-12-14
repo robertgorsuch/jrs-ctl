@@ -2,7 +2,7 @@
 
 **The safe way to look after JasperReports Server.** From  Jaspersoft.
 
-> **Actively maintained.** The current release is [2.9.1](https://github.com/robertgorsuch/jrs-ctl/releases/tag/v2.9.1). Report bugs and requests as GitHub issues ([CONTRIBUTING.md](CONTRIBUTING.md), "Reporting a problem").
+> **Open source, free of charge, no maintenance and no support.** The current release is [2.9.1](https://github.com/robertgorsuch/jrs-ctl/releases/tag/v2.9.1). You may report bugs and requests as GitHub issues ([CONTRIBUTING.md](CONTRIBUTING.md), "Reporting a problem"), but nobody is committed to answer them, fix them or publish another release. Use it as it is, and try it on a copy of your server first.
 >
 > - Supported: JasperReports Server 7.1 to 10.x on Apache Tomcat, the rows of the bundled compatibility matrix (`core/src/main/resources/compat/matrix.yaml`). Only 10.0.0 PRO on Windows with PostgreSQL has been run against a live server; the other rows rest on recorded or simulated servers and fake vendor scripts (`docs/compatibility.md`, "Verification level"). `doctor` fails any other version with exit 6 (`--allow-unsupported` turns that into a warning, for diagnosis only), and `upgrade` refuses a path the matrix does not list with exit 6.
 > - Each archive bundles a Java 21 runtime; `jrsctl selfcheck` shows which update.

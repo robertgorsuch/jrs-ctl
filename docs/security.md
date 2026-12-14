@@ -80,8 +80,8 @@ Review `config-redacted.yaml` for host names and paths you consider sensitive be
 Do not open a public issue for a security problem. Use GitHub's private vulnerability reporting
 for this repository (the Security tab, "Report a vulnerability"), which reaches the maintainers
 without publishing the report. Include the jrsctl version (`jrsctl --version`), the operating
-system, and what an attacker can do; a support bundle is redacted and safe to attach. Expect an
-acknowledgement before a fix is discussed in public, and a fixed version before the report is.
+system, and what an attacker can do; a support bundle is redacted and safe to attach. Nothing is
+promised in return: no acknowledgement, no fix and no release date (see `SECURITY.md`, "Status").
 
 ## Hardening (Phase 8)
 

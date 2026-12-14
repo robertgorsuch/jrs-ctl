@@ -201,7 +201,8 @@ each dual licence in use. `Phase0SkeletonTest` fails when any document names a d
 
 ## Reporting a problem
 
-- Bugs and feature requests: open a GitHub issue with the jrsctl version (`jrsctl --version`),
+- Bugs and feature requests (there is no maintenance or support, so nobody is committed to answer,
+  fix or release): open a GitHub issue with the jrsctl version (`jrsctl --version`),
   the operating system, the JasperReports Server version and edition, the exact command, and the
   relevant lines of `logs/jrsctl.log` (already redacted). `jrsctl runs support-bundle <id>`
   contains all of that.
