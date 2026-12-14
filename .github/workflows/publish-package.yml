@@ -1,11 +1,10 @@
 name: Publish to GitHub Packages
 
-# Runs on the tag push itself, not on the release event: the release is created by ci.yml with
-# GITHUB_TOKEN, and events raised with that token never trigger other workflows, so a `release`
-# trigger here would never fire. `workflow_dispatch` with a tag re-publishes an existing release.
+# Publishing for a tag is the `publish-package` job of ci.yml, which runs only after the release
+# job succeeded (GA review #247). This workflow is for republishing an existing release by hand:
+# `workflow_dispatch` with a tag. It does not run on a tag push, so a tag whose build failed
+# cannot produce packages.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
