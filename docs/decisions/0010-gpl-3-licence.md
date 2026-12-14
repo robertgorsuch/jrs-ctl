@@ -17,3 +17,19 @@ Apache-2.0, as the README claimed, is a permissive licence that would let the to
 
 ## Consequences
 The repository says one thing everywhere, and two tests keep it so. No per-file licence headers are added: `LICENSE` and the pom govern, and 430 headers would be noise the tests do not need. The status "pending Actian legal review" is deliberate: this ADR records the maintainer's choice and makes the repository consistent with it. If Actian's legal review chooses differently, this ADR is superseded and the same five files, the pom, the image and the two tests change together.
+
+## Maintainer statement, 2026-12-13 (issue #416)
+
+The maintainer states how the project is published and what it promises. This records the intent; it is not the legal owner's decision, and the status of this ADR stays "pending Actian legal review".
+
+- jrsctl is maintained in a public GitHub repository, so it is open source and free of charge.
+- No maintenance and no support is available until the tool is taken into the Jaspersoft roadmap, possibly with JasperReports Server 11 (end of Q1 2027). That is a plan, not a commitment of any date or outcome.
+
+## Questions for the legal owner
+
+These follow from the statement above and from this ADR. They are questions, not advice.
+
+1. Is `GPL-3.0-only` with the line "Copyright (c) 2026 Actian Corporation" acceptable for the public repository, as published since 2026-09?
+2. If the code may later move into JasperReports Server, which has a commercial edition, how does `GPL-3.0-only` bear on that? Actian can relicense its own code, but this ADR accepts contributions under the same licence with no contributor licence agreement, so contributions from anyone else could not be relicensed by Actian alone. Should contributions stop, or a licence agreement start, before the first outside contribution?
+3. Do the public statements that the tool is "actively maintained" (README, `SECURITY.md`) and gives security fixes fit a position of "no maintenance and no support"? The wording should say the same thing in every place.
+
