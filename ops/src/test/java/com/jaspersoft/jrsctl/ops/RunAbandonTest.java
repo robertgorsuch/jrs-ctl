@@ -94,6 +94,53 @@ class RunAbandonTest {
     assertThat(preview.rolledBack()).containsExactly("export.stop-service");
   }
 
+  /** GA review #42: a cascade suffixes its service steps with the hotfix id. */
+  @Test
+  void should_flag_the_service_when_a_cascade_stop_with_a_suffixed_id_succeeded() throws Exception {
+    FakeServices fake = FakeServices.in(tmp.resolve("home"));
+    Services services = fake.build();
+    StateStore store = services.stateStore().get();
+    opened = store;
+    pendingRun(store);
+    step(store, "r-1", "stop-service:hf-2", "PENDING", "RUNNING", "SUCCEEDED");
+
+    RunAbandon.Preview preview = RunAbandon.preview(store, store.run("r-1").orElseThrow());
+
+    assertThat(preview.serviceLeftStopped()).isTrue();
+  }
+
+  /** The compensation of a start stops the service again, so that start leaves it down. */
+  @Test
+  void should_flag_the_service_when_a_started_service_was_stopped_again_by_a_compensation()
+      throws Exception {
+    FakeServices fake = FakeServices.in(tmp.resolve("home"));
+    Services services = fake.build();
+    StateStore store = services.stateStore().get();
+    opened = store;
+    pendingRun(store);
+    step(store, "r-1", "export.stop-service", "PENDING", "RUNNING", "SUCCEEDED");
+    step(store, "r-1", "export.start-service", "PENDING", "RUNNING", "SUCCEEDED", "ROLLED_BACK");
+
+    RunAbandon.Preview preview = RunAbandon.preview(store, store.run("r-1").orElseThrow());
+
+    assertThat(preview.serviceLeftStopped()).isTrue();
+  }
+
+  @Test
+  void should_flag_the_service_when_its_restart_was_journalled_but_never_finished()
+      throws Exception {
+    FakeServices fake = FakeServices.in(tmp.resolve("home"));
+    Services services = fake.build();
+    StateStore store = services.stateStore().get();
+    opened = store;
+    pendingRun(store);
+    step(store, "r-1", "export.stop-service", "PENDING", "RUNNING", "SUCCEEDED", "COMPENSATING");
+
+    RunAbandon.Preview preview = RunAbandon.preview(store, store.run("r-1").orElseThrow());
+
+    assertThat(preview.serviceLeftStopped()).isTrue();
+  }
+
   @Test
   void should_end_the_run_once_and_report_it_not_pending_when_abandoned_again() throws Exception {
     FakeServices fake = FakeServices.in(tmp.resolve("home"));

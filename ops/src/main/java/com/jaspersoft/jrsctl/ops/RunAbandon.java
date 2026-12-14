@@ -7,6 +7,7 @@ import com.jaspersoft.jrsctl.core.engine.RunRecord;
 import com.jaspersoft.jrsctl.core.engine.StepState;
 import com.jaspersoft.jrsctl.core.engine.Transition;
 import com.jaspersoft.jrsctl.core.json.Json;
+import com.jaspersoft.jrsctl.core.platform.ServiceController;
 import com.jaspersoft.jrsctl.core.state.StateStore;
 import com.jaspersoft.jrsctl.core.state.StoredPlan;
 import com.jaspersoft.jrsctl.jrs.service.ServiceSteps;
@@ -52,6 +53,51 @@ public final class RunAbandon {
       rolledBack = List.copyOf(rolledBack);
       notStarted = List.copyOf(notStarted);
     }
+
+    /** This preview with {@code serviceLeftStopped} replaced. */
+    public Preview withServiceLeftStopped(boolean stopped) {
+      return new Preview(run, completed, interrupted, rolledBack, notStarted, stopped);
+    }
+  }
+
+  /**
+   * The service's state as the platform reports it now, empty when it cannot be read: the journal
+   * says what the run did, not what is true now (GA review #42).
+   */
+  public static Optional<ServiceController.State> liveServiceState(Services services) {
+    try {
+      return Optional.of(services.platform().services(services.config().toServiceConfig()).state());
+    } catch (RuntimeException e) {
+      return Optional.empty();
+    }
+  }
+
+  /** True when {@code state} means the service is down or on its way down. */
+  public static boolean isDown(ServiceController.State state) {
+    return state == ServiceController.State.STOPPED || state == ServiceController.State.STOPPING;
+  }
+
+  private enum ServiceStep {
+    STOP,
+    START,
+    OTHER
+  }
+
+  /**
+   * Classifies a step id. Plans prefix their service steps ({@code export.stop-service}) and a
+   * cascade rollback suffixes them with the hotfix id ({@code stop-service:hf-2}), so the check is
+   * on the base name, not on the whole id.
+   */
+  private static ServiceStep serviceStep(String stepId) {
+    int colon = stepId.indexOf(':');
+    String base = colon >= 0 ? stepId.substring(0, colon) : stepId;
+    if (base.endsWith(ServiceSteps.STOP)) {
+      return ServiceStep.STOP;
+    }
+    if (base.endsWith(ServiceSteps.START)) {
+      return ServiceStep.START;
+    }
+    return ServiceStep.OTHER;
   }
 
   /** The outcome of {@link #abandon}. */
@@ -78,14 +124,26 @@ public final class RunAbandon {
         continue;
       }
       last.put(t.stepId(), state);
-      // plans prefix their service steps (export.stop-service, full-export-start-service)
-      boolean stop = t.stepId().endsWith(ServiceSteps.STOP);
-      boolean start = t.stepId().endsWith(ServiceSteps.START);
-      if (stop && state == StepState.SUCCEEDED) {
-        stopped = true;
-      } else if ((start && state == StepState.SUCCEEDED)
-          || (stop && state == StepState.ROLLED_BACK)) {
-        stopped = false;
+      switch (serviceStep(t.stepId())) {
+        case STOP -> {
+          // a stop that succeeded, or whose restart is under way or failed, leaves it down
+          if (state == StepState.SUCCEEDED
+              || state == StepState.COMPENSATING
+              || state == StepState.ROLLBACK_FAILED) {
+            stopped = true;
+          } else if (state == StepState.ROLLED_BACK) {
+            stopped = false;
+          }
+        }
+        case START -> {
+          if (state == StepState.SUCCEEDED) {
+            stopped = false;
+          } else if (state == StepState.ROLLED_BACK) {
+            // the compensation of a start stops the service again
+            stopped = true;
+          }
+        }
+        case OTHER -> {}
       }
     }
     List<String> completed = new ArrayList<>();

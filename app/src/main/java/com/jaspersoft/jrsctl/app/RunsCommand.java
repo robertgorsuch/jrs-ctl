@@ -411,6 +411,12 @@ final class RunsCommand implements Runnable {
           return notPending(out, err, run);
         }
         RunAbandon.Preview preview = RunAbandon.preview(store, run);
+        // the journal says what the run did; the service may be down for another reason, or up
+        // because someone started it, so what the platform reports now counts too (GA review #42)
+        if (!preview.serviceLeftStopped()
+            && RunAbandon.liveServiceState(services).map(RunAbandon::isDown).orElse(false)) {
+          preview = preview.withServiceLeftStopped(true);
+        }
         if (!global.json()) {
           printPreview(out, redactor, preview);
         }
