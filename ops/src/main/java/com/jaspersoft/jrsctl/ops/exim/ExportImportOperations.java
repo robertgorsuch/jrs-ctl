@@ -578,6 +578,20 @@ public interface ExportImportOperations {
   Plan planImport(ImportOptions options);
 
   /**
+   * Plans the import of a run being recovered from what the server answered when it was planned (as
+   * {@link #recordedServerInputs} gave it), without contacting the server, which is usually down
+   * after the crash. An implementation that records nothing plans as {@link #planImport}.
+   */
+  default Plan planImportRecovering(ImportOptions options, String recordedServerInputs) {
+    return planImport(options);
+  }
+
+  /** What {@link #planImport} asked the server for {@code plan}, to store with the run. */
+  default Optional<String> recordedServerInputs(Plan plan) {
+    return Optional.empty();
+  }
+
+  /**
    * Options for {@code jrsctl export record} (issue #263): the archive {@code js-export} made by
    * hand, the exporting server's version when {@code index.xml} does not carry it (an explicit
    * value wins over the index), the exporting server's {@code .jrsks} for the fingerprint, the key

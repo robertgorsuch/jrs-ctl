@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-14 (an interrupted import is recovered without the server; ADR-0072, GA review #65)
+
+- §6.6: `import` stores in the run's arguments what the server answered while the plan was made (`serverInputs`: identity, capabilities, which URIs exist). `runs recover` plans the import from that recording and does not contact the server, which is usually down after the crash. Runs stored without it plan against the live server as before.
+
 ## Draft 1.2 amendment — 2026-12-14 (an interrupted cascade rollback rebuilds from its stored chain; GA review #41)
 
 - §8.3: `hotfix rollback` stores the resolved chain (`chain`, newest first) in the run's arguments, and `runs recover` rebuilds the plan from it. Before, the chain was recomputed from the ledger, where the hotfixes the interrupted run had already rolled back no longer counted as installed, so the rebuilt plan differed and recovery refused. Runs stored without a chain recompute it as before.

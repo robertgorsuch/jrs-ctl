@@ -124,6 +124,16 @@ public final class PlanRegistry {
         });
     recoveryBuilders.putAll(builders);
     recoveryBuilders.put(UPGRADE, args -> upgrade.get().rebuildUpgrade(upgradeOptions(args)));
+    recoveryBuilders.put(
+        IMPORT,
+        args -> {
+          verifyArtifact(args, "archive", "archiveSha256", "import archive");
+          JsonNode recorded = args.path("serverInputs");
+          // runs stored before the inputs were recorded plan against the live server, as before
+          return recorded.isObject()
+              ? exim.get().planImportRecovering(importOptions(args), recorded.toString())
+              : exim.get().planImport(importOptions(args));
+        });
   }
 
   public Plan rebuild(String operation, String argsJson) {
@@ -304,7 +314,23 @@ public final class PlanRegistry {
   }
 
   public static String importArgs(ExportImportOperations.ImportOptions o) {
+    return importArgs(o, Optional.empty());
+  }
+
+  /**
+   * As above, with what the server answered while the plan was made ({@link
+   * ExportImportOperations#recordedServerInputs}), so recovery can plan without the server.
+   */
+  public static String importArgs(
+      ExportImportOperations.ImportOptions o, Optional<String> serverInputs) {
     ObjectNode node = Json.mapper().createObjectNode();
+    if (serverInputs.isPresent()) {
+      try {
+        node.set("serverInputs", Json.mapper().readTree(serverInputs.get()));
+      } catch (java.io.IOException e) {
+        // not stored: recovery then plans against the live server, as for older runs
+      }
+    }
     node.put("archive", o.archive().toAbsolutePath().normalize().toString());
     putArtifactHash(node, "archiveSha256", o.archive());
     node.put("update", o.update());

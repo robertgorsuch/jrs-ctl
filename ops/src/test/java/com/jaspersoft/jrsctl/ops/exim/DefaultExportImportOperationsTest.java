@@ -333,6 +333,40 @@ class DefaultExportImportOperationsTest {
     assertThat(adapter.imports).as("planning must not import").isEmpty();
   }
 
+  /**
+   * GA review #65: after a crash the server is usually down, yet recovery has to plan the same
+   * import. The answers the planner got are recorded with the run and replayed.
+   */
+  @Test
+  void should_plan_the_same_import_without_the_server_from_the_recorded_inputs()
+      throws IOException {
+    sidecar(List.of("/public"), false);
+    adapter.existing = Optional.of(Set.of("/public"));
+    ImportOptions options = importOf(archive, true);
+    DefaultExportImportOperations planner = fx.ops();
+    Plan original = planner.planImport(options);
+    String recorded = planner.recordedServerInputs(original).orElseThrow();
+    assertThat(recorded).contains("identity").contains("capabilities").contains("/public");
+
+    Path other = Files.createDirectories(tmp.resolve("down"));
+    try (EximFixture down =
+        new EximFixture(
+            other,
+            () -> {
+              throw new IllegalStateException("the server is down");
+            })) {
+      Plan again = down.ops().planImportRecovering(options, recorded);
+
+      assertThat(ids(again)).isEqualTo(ids(original));
+      assertThat(again.summary().strategy()).isEqualTo(original.summary().strategy());
+      assertThat(again.summary().resourcesTouched())
+          .isEqualTo(original.summary().resourcesTouched());
+      assertThatThrownBy(() -> down.ops().planImport(options))
+          .as("a fresh plan still needs the server")
+          .hasMessageContaining("the server is down");
+    }
+  }
+
   /** Issue #185: the sidecar's SHA-256 is compared first, before the snapshot and any stop. */
   @Test
   void should_verify_the_archive_checksum_first_when_the_archive_has_a_sidecar()
