@@ -4,7 +4,7 @@
 
 jrsctl is open source and has no maintenance and no support: nobody is committed to answer a
 report, fix a vulnerability or publish a release, and no timeline is promised. The current release
-is 2.9.1. You can still report a vulnerability privately through GitHub's private vulnerability
+is 3.0.0. You can still report a vulnerability privately through GitHub's private vulnerability
 reporting for this repository (Security tab, "Report a vulnerability"), not as a public issue;
 `docs/security.md`, "Reporting a vulnerability", says what to include. `docs/security.md` also describes the security model: secrets, redaction, least
 privilege, key management.
