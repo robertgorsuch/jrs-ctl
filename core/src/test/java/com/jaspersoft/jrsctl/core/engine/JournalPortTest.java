@@ -34,17 +34,33 @@ class JournalPortTest {
     assertThat(journal.calls).contains("appendTransition");
   }
 
+  /**
+   * GA review #37: the fourth write is the step's SUCCEEDED transition, after the step ran. The run
+   * must stay pending (exit 8), because `runs recover` refuses a run that ended.
+   */
   @Test
-  void should_end_the_run_when_the_journal_fails_on_its_nth_write(@TempDir Path home) {
-    RecordingJournal journal = new RecordingJournal(3);
+  void should_leave_the_run_pending_when_the_journal_fails_after_a_change(@TempDir Path home) {
+    RecordingJournal journal = new RecordingJournal(4);
 
     Result result = run(journal, home);
 
-    assertThat(result.outcome()).isInstanceOf(RunOutcome.Failed.class);
+    assertThat(result.outcome().exitCode()).isEqualTo(8);
+    assertThat(journal.calls).doesNotContain("recordRunEnd");
     assertThat(result.sink().events())
         .filteredOn(e -> e instanceof Event.RunFailed)
         .extracting(e -> ((Event.RunFailed) e).nextAction())
         .anySatisfy(next -> assertThat(next).contains("runs recover"));
+  }
+
+  @Test
+  void should_end_the_run_when_the_journal_fails_before_any_change(@TempDir Path home) {
+    RecordingJournal journal = new RecordingJournal(3);
+
+    Result result = run(journal, home);
+
+    assertThat(result.outcome().exitCode()).isEqualTo(2);
+    assertThat(((RunOutcome.Failed) result.outcome()).nextAction()).contains("nothing was changed");
+    assertThat(journal.calls).last().isEqualTo("recordRunEnd");
   }
 
   /**

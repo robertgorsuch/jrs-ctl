@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-14 (a journal-write failure after a change leaves the run pending; GA review #37)
+
+- §18: when the journal cannot be written after a step changed state, the run is left pending and exits 8 (it was ended FAILED with exit 4, which made the advised `runs recover` refuse it). Before any change it still ends exit 2 with "nothing was changed".
+
 ## Draft 1.2 amendment — 2026-12-14 (rollback is journalled; ADR-0071, GA review #35, #36, #38)
 
 - §6.4: `StepState` gains `COMPENSATING`, journalled before each compensation. A journal with `COMPENSATING` or `SKIPPED` refuses a forward resume; a rollback retries the interrupted compensation. A failing irreversible step ends the run with exit 4 (was 3), naming the step.

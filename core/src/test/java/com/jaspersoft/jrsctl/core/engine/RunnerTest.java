@@ -773,7 +773,7 @@ class RunnerTest {
   }
 
   @Test
-  void should_end_the_run_as_failed_when_the_journal_cannot_be_written() {
+  void should_leave_the_run_pending_with_exit_8_when_the_journal_cannot_be_written() {
     Plan plan =
         EngineFixture.plan(
             "p1",
@@ -791,7 +791,8 @@ class RunnerTest {
 
     assertThat(outcome).isInstanceOf(RunOutcome.Failed.class);
     RunOutcome.Failed failed = (RunOutcome.Failed) outcome;
-    assertThat(failed.exitCode()).isEqualTo(4);
+    assertThat(failed.exitCode()).isEqualTo(8);
+    assertThat(failed.recoveryRequired()).isTrue();
     assertThat(failed.cause()).contains("journal");
     assertThat(failed.rollbackIncomplete()).as("s1 mutated and nothing was undone").isTrue();
     assertThat(failed.nextAction()).contains("runs recover");

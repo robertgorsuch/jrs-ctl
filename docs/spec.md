@@ -838,7 +838,7 @@ Each phase has an executable acceptance script in `acceptance/phaseN/` runnable 
 | 5 | cancelled |
 | 6 | unsupported server/config (compat matrix), or a host outside ADR-0002 (not Windows or Linux on x86-64) |
 | 7 | signature/verification failure |
-| 8 | pending recovery required — run `jrsctl runs recover <runId>` |
+| 8 | pending recovery required — run `jrsctl runs recover <runId>`; also the exit of a run whose journal could not be written after it had changed state, which is left pending rather than ended |
 | 9 | run lock held by another jrsctl process |
 
 ---
