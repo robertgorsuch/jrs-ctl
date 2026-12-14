@@ -549,6 +549,81 @@ class PlanRegistryTest {
     assertThat(withDatabase.get("restoreDatabase").asBoolean()).isTrue();
   }
 
+  /** GA review #39: --rollback-all is stored with the run so a resumed run keeps it. */
+  @Test
+  void should_store_rollback_all_with_the_arguments_and_read_it_back() throws IOException {
+    String args = PlanRegistry.rollbackArgs("hf-1", false);
+
+    assertThat(PlanRegistry.rollbackAll(args)).isFalse();
+    assertThat(PlanRegistry.withRollbackAll(args, false)).isEqualTo(args);
+    String stored = PlanRegistry.withRollbackAll(args, true);
+    assertThat(PlanRegistry.rollbackAll(stored)).isTrue();
+    assertThat(tree(stored).get("id").asText()).as("the other arguments survive").isEqualTo("hf-1");
+    assertThat(PlanRegistry.rollbackAll("not json")).isFalse();
+  }
+
+  /** GA review #43: a file replaced after planning must not drive the rebuilt plan. */
+  @Test
+  void should_refuse_to_rebuild_when_the_bundle_or_archive_changed_since_planning(
+      @org.junit.jupiter.api.io.TempDir Path tmp) throws IOException {
+    Path bundle = tmp.resolve("hf.zip");
+    java.nio.file.Files.writeString(bundle, "original");
+    Path archive = tmp.resolve("in.zip");
+    java.nio.file.Files.writeString(archive, "original archive");
+    String applyArgs = PlanRegistry.applyArgs(bundle, false);
+    String importArgs =
+        PlanRegistry.importArgs(
+            new ExportImportOperations.ImportOptions(
+                archive,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                BrokenDependencies.FAIL));
+    assertThat(tree(applyArgs).get("bundleSha256").asText()).hasSize(64);
+    assertThat(tree(importArgs).get("archiveSha256").asText()).hasSize(64);
+    java.nio.file.Files.writeString(bundle, "replaced");
+    java.nio.file.Files.writeString(archive, "replaced archive");
+    PlanRegistry registry = unusedRegistry();
+
+    assertThatThrownBy(() -> registry.rebuildForRecovery(PlanRegistry.HOTFIX_APPLY, applyArgs))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("hotfix bundle")
+        .hasMessageContaining("changed since the run was planned");
+    assertThatThrownBy(() -> registry.rebuildForRecovery(PlanRegistry.IMPORT, importArgs))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("import archive")
+        .hasMessageContaining("changed since the run was planned");
+  }
+
+  private static PlanRegistry unusedRegistry() {
+    return new PlanRegistry(
+        () -> {
+          throw new IllegalStateException("not needed");
+        },
+        () -> {
+          throw new IllegalStateException("not needed");
+        },
+        () -> {
+          throw new IllegalStateException("not needed");
+        },
+        () -> {
+          throw new IllegalStateException("not needed");
+        },
+        () -> {
+          throw new IllegalStateException("not needed");
+        },
+        () -> {
+          throw new IllegalStateException("not needed");
+        });
+  }
+
   @Test
   void should_refuse_an_operation_this_build_cannot_rebuild() {
     PlanRegistry registry =
