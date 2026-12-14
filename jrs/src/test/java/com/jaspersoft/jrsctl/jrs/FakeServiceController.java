@@ -47,6 +47,11 @@ public final class FakeServiceController implements ServiceController {
     this.lingers = true;
   }
 
+  /** The lingering process is gone: the next stop succeeds. */
+  public void endLingering() {
+    this.lingers = false;
+  }
+
   /** Stops behave normally again. */
   public void healStop() {
     this.stopThrowsAfterStopping = false;
