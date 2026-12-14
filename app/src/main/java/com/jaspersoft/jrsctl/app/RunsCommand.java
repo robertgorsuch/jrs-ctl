@@ -5,6 +5,7 @@ import com.jaspersoft.jrsctl.core.engine.LockHeldException;
 import com.jaspersoft.jrsctl.core.engine.Plan;
 import com.jaspersoft.jrsctl.core.engine.RunIds;
 import com.jaspersoft.jrsctl.core.engine.RunLock;
+import com.jaspersoft.jrsctl.core.engine.RunOptions;
 import com.jaspersoft.jrsctl.core.engine.RunRecord;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.Transition;
@@ -634,7 +635,13 @@ final class RunsCommand implements Runnable {
             "runs.recover",
             runId + (mode.resume ? " --resume" : " --rollback"));
         PlanExecutor executor = new PlanExecutor(services, global, out, err, Env.vars());
-        return executor.recover(runId, plan, mode.resume);
+        // --rollback-all was stored with the run's arguments, so a resumed run that fails again
+        // rolls back as far as the operator first asked (GA review #39)
+        RunOptions options =
+            PlanRegistry.rollbackAll(stored.get().argsJson())
+                ? RunOptions.withRollbackAll()
+                : RunOptions.DEFAULT;
+        return executor.recover(runId, plan, mode.resume, options);
       }
     }
   }

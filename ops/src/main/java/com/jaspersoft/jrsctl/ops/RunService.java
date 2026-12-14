@@ -144,7 +144,13 @@ public final class RunService {
 
   /** Continues a pending run from its interrupted step (spec §6.6). */
   public RunOutcome resume(Runner runner, Plan plan, String runId, Context ctx) {
-    return new Recovery(store(), runner).resume(plan, runId, ctx, RunOptions.DEFAULT);
+    return resume(runner, plan, runId, ctx, RunOptions.DEFAULT);
+  }
+
+  /** As above, with the options the run started with (a stored {@code --rollback-all}). */
+  public RunOutcome resume(
+      Runner runner, Plan plan, String runId, Context ctx, RunOptions options) {
+    return new Recovery(store(), runner).resume(plan, runId, ctx, options);
   }
 
   /** Compensates every succeeded step of a pending run (spec §6.6). */

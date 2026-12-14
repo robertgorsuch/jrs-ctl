@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jaspersoft.jrsctl.core.engine.Plan;
 import com.jaspersoft.jrsctl.core.json.Json;
+import com.jaspersoft.jrsctl.core.platform.DefaultFileOps;
 import com.jaspersoft.jrsctl.core.secrets.SecretRef;
 import com.jaspersoft.jrsctl.jrs.api.BrokenDependencies;
 import com.jaspersoft.jrsctl.jrs.api.ExportImportStrategy;
@@ -100,7 +101,10 @@ public final class PlanRegistry {
                         args.path("restoreDatabase").asBoolean(false))));
     builders.put(
         HOTFIX_APPLY,
-        args -> hotfix.get().planApply(Path.of(required(args, "bundle")), applyOptions(args)));
+        args -> {
+          verifyArtifact(args, "bundle", "bundleSha256", "hotfix bundle");
+          return hotfix.get().planApply(Path.of(required(args, "bundle")), applyOptions(args));
+        });
     builders.put(
         HOTFIX_ROLLBACK,
         args ->
@@ -110,7 +114,12 @@ public final class PlanRegistry {
                     required(args, "id"),
                     new HotfixOperations.RollbackOptions(args.path("cascade").asBoolean(false))));
     builders.put(EXPORT, args -> exim.get().planExport(exportOptions(args)));
-    builders.put(IMPORT, args -> exim.get().planImport(importOptions(args)));
+    builders.put(
+        IMPORT,
+        args -> {
+          verifyArtifact(args, "archive", "archiveSha256", "import archive");
+          return exim.get().planImport(importOptions(args));
+        });
     recoveryBuilders.putAll(builders);
     recoveryBuilders.put(UPGRADE, args -> upgrade.get().rebuildUpgrade(upgradeOptions(args)));
   }
@@ -160,6 +169,7 @@ public final class PlanRegistry {
     node.put("bundle", bundle.toAbsolutePath().normalize().toString());
     node.put("allowUnsigned", options.allowUnsigned());
     node.put("unsigned", options.unsigned().name());
+    putArtifactHash(node, "bundleSha256", bundle);
     return Json.write(node);
   }
 
@@ -171,6 +181,82 @@ public final class PlanRegistry {
           HotfixOperations.UnsignedAcceptance.valueOf(unsigned.asText()));
     }
     return new HotfixOperations.ApplyOptions(args.path("allowUnsigned").asBoolean(false));
+  }
+
+  /**
+   * Records the SHA-256 of an input file when it is a readable regular file, so {@link #rebuild}
+   * can refuse to rebuild a plan over a file that was replaced since (GA review #43). Arguments
+   * stored without it (older runs, or a file that could not be read) are not checked.
+   */
+  private static void putArtifactHash(ObjectNode node, String field, Path file) {
+    try {
+      if (java.nio.file.Files.isRegularFile(file)) {
+        node.put(field, new DefaultFileOps().sha256(file));
+      }
+    } catch (java.io.IOException | RuntimeException e) {
+      // no hash recorded: the rebuild then has nothing to compare against
+    }
+  }
+
+  private static void verifyArtifact(
+      JsonNode args, String pathField, String hashField, String what) {
+    Optional<String> expected = text(args, hashField);
+    if (expected.isEmpty()) {
+      return;
+    }
+    Path file = Path.of(required(args, pathField));
+    String now;
+    try {
+      now = new DefaultFileOps().sha256(file);
+    } catch (java.io.IOException | RuntimeException e) {
+      throw new IllegalArgumentException(
+          "the "
+              + what
+              + " "
+              + file
+              + " can no longer be read ("
+              + e.getClass().getSimpleName()
+              + "); recovery would rebuild the run from a file it cannot check",
+          e);
+    }
+    if (!now.equalsIgnoreCase(expected.get())) {
+      throw new IllegalArgumentException(
+          "the "
+              + what
+              + " "
+              + file
+              + " changed since the run was planned (sha256 "
+              + expected.get()
+              + " then, "
+              + now
+              + " now); put the original file back, or close the run with `jrsctl runs abandon`");
+    }
+  }
+
+  /** The stored arguments with {@code rollbackAll} added when the operator asked for it. */
+  public static String withRollbackAll(String argsJson, boolean rollbackAll) {
+    if (!rollbackAll) {
+      return argsJson;
+    }
+    try {
+      JsonNode tree = Json.mapper().readTree(argsJson);
+      if (tree instanceof ObjectNode node) {
+        node.put("rollbackAll", true);
+        return Json.write(node);
+      }
+    } catch (java.io.IOException e) {
+      // fall through: the arguments are not an object, so there is nowhere to put it
+    }
+    return argsJson;
+  }
+
+  /** True when the run was started with {@code --rollback-all} (GA review #39). */
+  public static boolean rollbackAll(String argsJson) {
+    try {
+      return Json.mapper().readTree(argsJson).path("rollbackAll").asBoolean(false);
+    } catch (java.io.IOException e) {
+      return false;
+    }
   }
 
   public static String rollbackArgs(String hotfixId, boolean cascade) {
@@ -203,6 +289,7 @@ public final class PlanRegistry {
   public static String importArgs(ExportImportOperations.ImportOptions o) {
     ObjectNode node = Json.mapper().createObjectNode();
     node.put("archive", o.archive().toAbsolutePath().normalize().toString());
+    putArtifactHash(node, "archiveSha256", o.archive());
     node.put("update", o.update());
     node.put("skipUserUpdate", o.skipUserUpdate());
     node.put("accessEvents", o.accessEvents());

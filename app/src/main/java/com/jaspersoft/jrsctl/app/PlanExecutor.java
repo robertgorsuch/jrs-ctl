@@ -122,7 +122,12 @@ final class PlanExecutor {
       return pendingRuns(pending);
     }
     Plan plan = request.plan();
-    String planJson = runs.storePlan(plan, request.operation(), request.argsJson()).planJson();
+    String planJson =
+        runs.storePlan(
+                plan,
+                request.operation(),
+                PlanRegistry.withRollbackAll(request.argsJson(), request.rollbackAll()))
+            .planJson();
     if (global.json()) {
       // the stored (pretty) document re-emitted as one line so the whole run is JSONL:
       // plan, one event per line, then {"outcome": ...} or {"error": ...}
@@ -184,14 +189,14 @@ final class PlanExecutor {
    * Resumes or rolls back a pending run through {@link com.jaspersoft.jrsctl.core.engine.Recovery};
    * bypasses the pending check.
    */
-  int recover(String runId, Plan plan, boolean resume) {
+  int recover(String runId, Plan plan, boolean resume, RunOptions options) {
     Context ctx = runs.context(runId);
     return run(
         plan,
         ctx,
         runner ->
             resume
-                ? runs.resume(runner, plan, runId, ctx)
+                ? runs.resume(runner, plan, runId, ctx, options)
                 : runs.rollback(runner, plan, runId, ctx));
   }
 
