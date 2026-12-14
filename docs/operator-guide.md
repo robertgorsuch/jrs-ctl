@@ -4,7 +4,7 @@
 
 This guide is embedded in the tool: `jrsctl docs operator-guide` prints it, and `jrsctl <command> --explain` prints the section of this guide that describes that command. No network access is needed for either.
 
-Everything the tool stores lives under one directory, the **jrsctl home** (`--home`, else `$JRSCTL_HOME`, else `%ProgramData%\jrsctl` on Windows or `/var/lib/jrsctl` on Linux, falling back to `~/.jrsctl` when that is not writable):
+Everything the tool stores lives under one directory, the **jrsctl home** (`--home`, else `$JRSCTL_HOME`, else `%ProgramData%\jrsctl` on Windows or `/var/lib/jrsctl` on Linux). The per-user `~/.jrsctl` is used only when that system home does not exist and cannot be created. A system home that exists but this account cannot write is refused with the reason, so that two operators never keep separate journals and locks for one installation; run elevated, or point `--home` or `JRSCTL_HOME` at a directory you own):
 
 | Path | Purpose |
 |---|---|
