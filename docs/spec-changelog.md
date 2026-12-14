@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-14 (rollback is journalled; ADR-0071, GA review #35, #36, #38)
+
+- §6.4: `StepState` gains `COMPENSATING`, journalled before each compensation. A journal with `COMPENSATING` or `SKIPPED` refuses a forward resume; a rollback retries the interrupted compensation. A failing irreversible step ends the run with exit 4 (was 3), naming the step.
+
 ## Draft 1.2 amendment — 2026-12-13 (the restart compensation survives a failed one; ADR-0069, GA review #391, #396)
 
 - §6.4: after a compensation fails, the compensation of a stop-service step (the restart) still runs; the other remaining compensations are skipped and logged. The run still ends with exit 4.
