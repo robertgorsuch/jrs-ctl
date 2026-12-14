@@ -93,11 +93,25 @@ public final class WindowsServiceController extends PollingServiceController {
     if (state() == State.RUNNING) {
       return State.RUNNING;
     }
-    control(
-        List.of(WindowsTools.path("sc.exe"), "start", serviceName),
-        QUERY_TIMEOUT,
-        State.RUNNING,
-        REMEDIATION);
+    try {
+      control(
+          List.of(WindowsTools.path("sc.exe"), "start", serviceName),
+          QUERY_TIMEOUT,
+          State.RUNNING,
+          REMEDIATION);
+    } catch (ServiceControlException e) {
+      // sc start during STOP_PENDING fails for timing, not rights; do not send the operator off to
+      // elevate (GA review #392).
+      if (state() == State.STOPPING) {
+        throw new ServiceControlException(
+            e.command(),
+            e.exitCode(),
+            e.getMessage().replace("; " + REMEDIATION, "")
+                + "; the service is still stopping (STOP_PENDING): wait for it to settle or end"
+                + " the lingering process, then re-run");
+      }
+      throw e;
+    }
     return await(State.RUNNING, remaining(start, timeout), cancelled);
   }
 
