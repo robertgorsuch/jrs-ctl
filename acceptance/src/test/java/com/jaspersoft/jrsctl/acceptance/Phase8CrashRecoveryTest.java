@@ -58,7 +58,10 @@ import org.junit.jupiter.api.TestMethodOrder;
  * (archive gone, service running again, exit 3 = rolled back); and a second crash during the resume
  * itself still converges after one more recovery. Each scenario starts from its own JRSCTL_HOME and
  * install tree; every fake {@code js-export} invocation registers itself and waits for its own
- * sentinel, so an orphaned script from a killed run can never write the archive of a later one.
+ * sentinel, so an orphaned script from a killed run can never write the archive of a later one. The
+ * import scenarios (#418, #93) do the same to {@code import --strategy vendor}: the fake {@code
+ * js-import} hangs, the jar is killed, and resume and rollback are exercised with no server
+ * answering for the import's plan inputs.
  */
 @Tag("phase8")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -96,6 +99,9 @@ class Phase8CrashRecoveryTest {
   private static Fixture crashed;
   private static String crashedRunId;
   private static Fixture clean;
+  private static Fixture importCrashed;
+  private static String importRunId;
+  private static Map<String, String> importBefore;
 
   @BeforeAll
   static void setUp() throws Exception {
@@ -348,15 +354,90 @@ class Phase8CrashRecoveryTest {
    * Waits until fake js-export invocation {@code n} is blocked inside the run and the journal shows
    * the step RUNNING for the n-th time, then kills the jar with the OS command. Returns the run id.
    */
+  private static final String IMPORT_STEP = "import.js-import";
+
+  /** A fresh fixture holding the archive and sidecar of a clean vendor export, ready to import. */
+  private static Fixture importFixture(String name) throws Exception {
+    Path archive = cleanFixture().output;
+    Fixture f = new Fixture(name);
+    Files.copy(archive, f.output);
+    Files.copy(sidecarOf(archive), sidecarOf(f.output));
+    return f;
+  }
+
+  private static String[] importArgs(Path archive) {
+    return new String[] {
+      "import", archive.toString(), "--strategy", "vendor", "--no-snapshot", "--yes"
+    };
+  }
+
+  @Test
+  @Order(7)
+  void import_crash_mid_js_import_leaves_a_pending_run_that_blocks_mutations() throws Exception {
+    importCrashed = importFixture("import-crash");
+    importBefore = fileState(importCrashed);
+
+    Cli.Running run = importCrashed.start(importArgs(importCrashed.output));
+    importRunId = crashMid(importCrashed, "imp-", IMPORT_STEP, 1, run);
+
+    assertThat(terminalState(importCrashed, importRunId)).isEqualTo("PENDING");
+    assertThat(lastState(importCrashed, importRunId, IMPORT_STEP)).isEqualTo("RUNNING");
+    assertThat(importCrashed.tomcatRunning()).as("service stopped by the killed run").isFalse();
+    Cli.Result blocked = importCrashed.jrsctl(importArgs(importCrashed.output));
+    blocked.assertExit(8);
+    assertThat(blocked.stderr())
+        .contains("jrsctl runs recover " + importRunId + " --resume")
+        .contains("jrsctl runs recover " + importRunId + " --rollback");
+    assertThat(lockIsFree(importCrashed.home.resolve("runs.lock"))).isTrue();
+  }
+
+  @Test
+  @Order(8)
+  void import_resume_after_crash_reruns_js_import_and_restarts_the_service() throws Exception {
+    assertThat(importRunId).as("order 7 left a pending run").isNotNull();
+
+    importCrashed.release("imp-", 2);
+    importCrashed.jrsctl("runs", "recover", importRunId, "--resume").assertExit(0);
+
+    assertThat(terminalState(importCrashed, importRunId)).isEqualTo("SUCCEEDED");
+    assertThat(runningCount(importCrashed, importRunId, IMPORT_STEP)).isEqualTo(2);
+    assertThat(importCrashed.tomcatRunning()).isTrue();
+    assertThat(fileState(importCrashed)).isEqualTo(importBefore);
+    assertThat(pendingRuns(importCrashed)).isEmpty();
+  }
+
+  @Test
+  @Order(9)
+  void import_rollback_after_crash_ends_the_run_and_restarts_the_service() throws Exception {
+    Fixture f = importFixture("import-rollback");
+
+    Cli.Running run = f.start(importArgs(f.output));
+    String runId = crashMid(f, "imp-", IMPORT_STEP, 1, run);
+
+    Cli.Result rolled = f.jrsctl("runs", "recover", runId, "--rollback");
+
+    assertThat(rolled.exitCode()).as(rolled.stdout() + rolled.stderr()).isIn(3, 4);
+    assertThat(terminalState(f, runId)).isIn("ROLLED_BACK", "FAILED");
+    assertThat(f.tomcatRunning()).as("the service stopped by the run is started again").isTrue();
+    assertThat(pendingRuns(f)).isEmpty();
+  }
+
   private static String crashMidExport(Fixture f, int invocation, Cli.Running running)
       throws Exception {
-    f.waitForInvocation(invocation, running);
+    return crashMid(f, "", HUNG_STEP, invocation, running);
+  }
+
+  /** Waits until the vendor script {@code prefix} numbers invocation n, then kills the jar. */
+  private static String crashMid(
+      Fixture f, String prefix, String hungStep, int invocation, Cli.Running running)
+      throws Exception {
+    f.waitForInvocation(prefix, invocation, running);
     String runId = waitForPendingRun(f);
     waitUntil(
-        "journal of " + runId + " shows " + HUNG_STEP + " RUNNING (" + invocation + "x)",
+        "journal of " + runId + " shows " + hungStep + " RUNNING (" + invocation + "x)",
         STEP_TIMEOUT,
-        () -> runningCount(f, runId, HUNG_STEP) >= invocation);
-    assertThat(running.alive()).as("jrsctl still blocked in " + HUNG_STEP).isTrue();
+        () -> runningCount(f, runId, hungStep) >= invocation);
+    assertThat(running.alive()).as("jrsctl still blocked in " + hungStep).isTrue();
     killHard(running.pid());
     assertThat(running.process().waitFor(30, TimeUnit.SECONDS))
         .as("jrsctl died after the OS kill")
@@ -696,8 +777,42 @@ class Phase8CrashRecoveryTest {
           buildomatic.resolve("default_master.properties"),
           "appServerType=tomcat\ndbType=postgresql\ndbHost=localhost\ndbPort=5432\n"
               + "dbUsername=jasperdb\ndbPassword=TopSecret\njs.dbName=jasperserver\n");
-      write(buildomatic.resolve("js-import.bat"), "@echo off\r\nexit /b 0\r\n");
-      write(buildomatic.resolve("js-import.sh"), "#!/bin/sh\nexit 0\n");
+      write(
+          buildomatic.resolve("js-import.bat"),
+          "@echo off\r\n"
+              + "setlocal EnableExtensions\r\n"
+              + "set \"CTRL=%~dp0ctrl\"\r\n"
+              + "set /a N=0\r\n"
+              + ":count\r\n"
+              + "set /a N+=1\r\n"
+              + "if exist \"%CTRL%\\imp-invoked.%N%\" goto count\r\n"
+              + "echo %N% > \"%CTRL%\\imp-invoked.%N%\"\r\n"
+              + ":wait\r\n"
+              + "if exist \"%CTRL%\\abort\" exit /b 1\r\n"
+              + "if exist \"%CTRL%\\imp-release.%N%\" goto go\r\n"
+              + "ping -n 2 127.0.0.1 >nul\r\n"
+              + "goto wait\r\n"
+              + ":go\r\n"
+              + "echo Processing started\r\n"
+              + "echo VALIDATION COMPLETED\r\n"
+              + "echo Done\r\n"
+              + "exit /b 0\r\n");
+      write(
+          buildomatic.resolve("js-import.sh"),
+          "#!/bin/sh\n"
+              + "CTRL=\"$(dirname \"$0\")/ctrl\"\n"
+              + "N=0\n"
+              + "while :; do N=$((N+1)); [ -e \"$CTRL/imp-invoked.$N\" ] || break; done\n"
+              + "echo \"$N\" > \"$CTRL/imp-invoked.$N\"\n"
+              + "while :; do\n"
+              + "  [ -e \"$CTRL/abort\" ] && exit 1\n"
+              + "  [ -e \"$CTRL/imp-release.$N\" ] && break\n"
+              + "  sleep 1\n"
+              + "done\n"
+              + "echo Processing started\n"
+              + "echo VALIDATION COMPLETED\n"
+              + "echo Done\n"
+              + "exit 0\n");
       write(buildomatic.resolve("js-ant.bat"), "@echo off\r\nexit /b 0\r\n");
       write(buildomatic.resolve("js-ant.sh"), "#!/bin/sh\nexit 0\n");
       write(
@@ -801,7 +916,13 @@ class Phase8CrashRecoveryTest {
     }
 
     void release(int invocation) throws IOException {
-      Files.writeString(ctrl.resolve("release." + invocation), "go", StandardCharsets.UTF_8);
+      release("", invocation);
+    }
+
+    /** {@code prefix} is empty for js-export and {@code imp-} for js-import. */
+    void release(String prefix, int invocation) throws IOException {
+      Files.writeString(
+          ctrl.resolve(prefix + "release." + invocation), "go", StandardCharsets.UTF_8);
     }
 
     void abortOrphans() {
@@ -813,7 +934,11 @@ class Phase8CrashRecoveryTest {
     }
 
     void waitForInvocation(int n, Cli.Running running) throws Exception {
-      Path marker = ctrl.resolve("invoked." + n);
+      waitForInvocation("", n, running);
+    }
+
+    void waitForInvocation(String prefix, int n, Cli.Running running) throws Exception {
+      Path marker = ctrl.resolve(prefix + "invoked." + n);
       Instant deadline = Instant.now().plus(STEP_TIMEOUT);
       while (!Files.exists(marker)) {
         if (!running.alive() || Instant.now().isAfter(deadline)) {
