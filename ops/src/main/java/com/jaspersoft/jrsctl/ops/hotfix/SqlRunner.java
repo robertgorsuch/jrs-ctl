@@ -45,6 +45,7 @@ final class SqlRunner {
     }
     String current = "";
     try (JdbcConnector.Session session = settings.get().open(rt.jdbc(), rt.services().secrets())) {
+      session.bind(ctx.cancel());
       for (String script : scripts) {
         ctx.cancel().checkpoint();
         current = script;
