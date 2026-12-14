@@ -72,11 +72,28 @@ jobs:
         os: ${{ fromJSON(needs.changes.outputs.build_os) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # GA review #252: Phase5UpgradeTest aborts (skips) when it finds no JDK 17 or 11 for the
+      # vendor scripts; the runner image may drop one. Installed first so the JDK 21 setup below
+      # is the one that sets JAVA_HOME.
+      - id: vendor-jdk
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Point the acceptance tests at the vendor JDK
+        shell: bash
+        run: echo "JRSCTL_VENDOR_JDK=${{ steps.vendor-jdk.outputs.path }}" >> "$GITHUB_ENV"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Maven wrapper distribution (its own cache, so an unrelated pom edit or a quiet week does not force a fresh download at release time)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper
+          key: mvn-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: mvn-wrapper-${{ runner.os }}-
       - name: Format gate (fails in seconds, before the 7 to 14 minute build)
         shell: bash
         run: ./mvnw -B -q spotless:check
@@ -112,7 +129,7 @@ jobs:
           test ! -x "$RUNNER_TEMP/archive/jrsctl/mvnw"
       - name: Unit tests and acceptance as root, from the unpacked ZIP
         working-directory: ${{ runner.temp }}/archive/jrsctl
-        run: sudo env "JAVA_HOME=$JAVA_HOME" "PATH=$PATH" bash scripts/mvn.sh -fae verify -Djacoco.skip=true -Dmaven.repo.local="$HOME/.m2/repository"
+        run: bash scripts/ci-retry.sh sudo env "JAVA_HOME=$JAVA_HOME" "PATH=$PATH" bash scripts/mvn.sh -fae verify -Djacoco.skip=true -Dmaven.repo.local="$HOME/.m2/repository"
 
   integration:
     name: integration (Testcontainers, Linux only)
@@ -125,6 +142,12 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Maven wrapper distribution (its own cache, so an unrelated pom edit or a quiet week does not force a fresh download at release time)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper
+          key: mvn-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: mvn-wrapper-${{ runner.os }}-
       - name: Docker-backed tests
         run: bash scripts/ci-retry.sh ./mvnw -B verify -Dexcluded.groups=needs-jrs -Dgroups=needs-docker
 
@@ -221,6 +244,15 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          # GA review #248: the bundled runtime is this JDK; take the newest Temurin 21 patch, not the
+          # one the runner image happens to carry
+          check-latest: true
+      - name: Maven wrapper distribution (its own cache, so an unrelated pom edit or a quiet week does not force a fresh download at release time)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper
+          key: mvn-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: mvn-wrapper-${{ runner.os }}-
       - name: Use the tag as the release version (tag builds only)
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
@@ -288,7 +320,8 @@ jobs:
     # `integration` is not a release gate: it selects needs-docker tests and none exist yet
     # (ADR-0007, deferred), so its green would be a vacuous one. The adapter contract suite runs
     # per compat-matrix row against recorded servers inside `build` (ADR-0011).
-    needs: [build, package, dependency-audit]
+    # GA review #253: the secret scan and the build from a source ZIP as root gate a release too.
+    needs: [build, package, dependency-audit, secret-scan, archive-as-root]
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
@@ -339,5 +372,43 @@ jobs:
             release/*.sha256
             release/*-sbom.json
             release/*.sig
+
+  # GA review #247: GitHub Packages were published by a second workflow on the tag push, in
+  # parallel with this one, so a tag whose build failed still produced packages. Publishing is a
+  # job here now, after the release job; publish-package.yml is only for republishing by hand.
+  publish-package:
+    name: publish Maven packages (GitHub Packages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [release]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          server-id: github
+          cache: maven
+      - name: Maven wrapper distribution (its own cache, so an unrelated pom edit or a quiet week does not force a fresh download at release time)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper
+          key: mvn-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: mvn-wrapper-${{ runner.os }}-
+      - name: Use the tag as the release version
+        shell: bash
+        run: ./mvnw -B -q org.codehaus.mojo:versions-maven-plugin:2.22.0:set -DnewVersion="${GITHUB_REF_NAME#v}" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
+      - name: "Publish to GitHub Packages (release profile: never a SNAPSHOT)"
+        # the repository this workflow runs in, not the one the tag's pom names (the pom may still
+        # name a former repository, which GitHub Packages does not redirect)
+        run: >-
+          bash scripts/ci-retry.sh ./mvnw -B -DskipTests -Prelease deploy
+          -DaltDeploymentRepository=github::https://maven.pkg.github.com/${{ github.repository }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # The nightly needs-jrs adapter contract suite lives in nightly.yml once a JRS image is named (spec §19 Q6).

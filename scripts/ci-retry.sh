@@ -1,19 +1,25 @@
 #!/usr/bin/env bash
-# Runs a command; when it fails because Maven Central refused a download with HTTP 429
-# ("Could not transfer ... 429"), waits and runs it once more. Any other failure, and a 429 the
-# resolver itself retried past, are not retried: a real test failure must not cost a second run.
-# Usage: scripts/ci-retry.sh ./mvnw -B verify
+# Runs a command; when it fails because Maven Central refused a download (HTTP 429, "Could not
+# transfer", or the wrapper's own wget failing), waits and runs it again, up to three attempts in
+# all (45 s, then 120 s). Any other failure is not retried: a real test failure must not cost a
+# second run. Usage: scripts/ci-retry.sh ./mvnw -B verify
 set -o pipefail
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
-"$@" 2>&1 | tee "$log"
-status=${PIPESTATUS[0]}
-if [ "$status" -eq 0 ]; then
-  exit 0
-fi
-if grep -Eq 'Could not transfer.*429' "$log"; then
-  echo "ci-retry: Maven Central rate-limited the download; retrying once in 30 s"
-  sleep 30
-  exec "$@"
-fi
-exit "$status"
+delays=(45 120)
+attempt=1
+while true; do
+  "$@" 2>&1 | tee "$log"
+  status=${PIPESTATUS[0]}
+  if [ "$status" -eq 0 ]; then
+    exit 0
+  fi
+  if [ "$attempt" -gt "${#delays[@]}" ] \
+    || ! grep -Eq 'status 429|HTTP Status: 429|Too Many Requests|wget: Failed to fetch|Could not transfer' "$log"; then
+    exit "$status"
+  fi
+  delay=${delays[$((attempt - 1))]}
+  echo "ci-retry: Maven Central refused a download (attempt $attempt); retrying in ${delay} s"
+  sleep "$delay"
+  attempt=$((attempt + 1))
+done
