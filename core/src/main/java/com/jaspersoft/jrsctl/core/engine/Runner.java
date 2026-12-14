@@ -188,7 +188,7 @@ public final class Runner {
             succeededMutating.add(i);
             mutated = true;
           }
-          case RUNNING, FAILED, ROLLBACK_FAILED -> mutated = true;
+          case RUNNING, FAILED, COMPENSATING, ROLLBACK_FAILED -> mutated = true;
           case PENDING, ROLLED_BACK, SKIPPED -> {}
         }
       }
@@ -313,8 +313,12 @@ public final class Runner {
         // ended the run as ROLLED_BACK with its partial change standing (assessment item E4).
         // Compensations are idempotent (spec §6), so the retry is safe; a second failure ends the
         // run as rollback-incomplete, exit 4, naming the step.
+        // A step journalled COMPENSATING was interrupted mid-compensation: tried again too.
         boolean pending =
-            st == StepState.RUNNING || st == StepState.FAILED || st == StepState.ROLLBACK_FAILED;
+            st == StepState.RUNNING
+                || st == StepState.FAILED
+                || st == StepState.COMPENSATING
+                || st == StepState.ROLLBACK_FAILED;
         if (pending && steps.get(i).mutating()) {
           targets.add(i);
         }
@@ -511,6 +515,20 @@ public final class Runner {
                     r.nextAction(),
                     backups));
           }
+          Step failedStep = plan.steps().get(index);
+          if (executed && failedStep.mutating() && failedStep.irreversible()) {
+            // Rollback skips an irreversible step, so what it did before failing stays; reporting
+            // "rolled back" would hide that (GA review #38).
+            yield finishFailed(
+                new RunOutcome.Failed(
+                    r.cause()
+                        + "; step "
+                        + failedStep.id()
+                        + " is irreversible and failed part-way, so its partial effect stands",
+                    true,
+                    r.nextAction(),
+                    r.backups()));
+          }
           yield finishRolledBack(plan.steps().get(from).phase(), r.cause());
         }
         case StepFailure.Fatal f ->
@@ -602,6 +620,10 @@ public final class Runner {
         emit(new Event.StepSkipped(now(), runId, stepId, step.phase(), "irreversible"));
         return Optional.empty();
       }
+      // Journalled before the compensation runs: a crash or a halt inside it must not leave a
+      // journal that reads as a forward failure, over which a resume would continue (GA review
+      // #35).
+      transition(step, StepState.COMPENSATING, Optional.empty());
       Instant started = now();
       StepResult result;
       try {

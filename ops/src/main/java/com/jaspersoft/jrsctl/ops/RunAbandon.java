@@ -94,7 +94,7 @@ public final class RunAbandon {
     for (Map.Entry<String, StepState> e : last.entrySet()) {
       switch (e.getValue()) {
         case SUCCEEDED, SKIPPED -> completed.add(e.getKey());
-        case PENDING, RUNNING, FAILED -> interrupted.add(e.getKey());
+        case PENDING, RUNNING, FAILED, COMPENSATING -> interrupted.add(e.getKey());
         case ROLLED_BACK, ROLLBACK_FAILED -> rolledBack.add(e.getKey());
       }
     }

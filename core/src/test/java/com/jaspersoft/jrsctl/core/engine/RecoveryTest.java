@@ -200,6 +200,53 @@ class RecoveryTest {
     assertThat(fx.trace).isEmpty();
   }
 
+  /** GA review #35: a crash inside the first compensation must not read as a forward failure. */
+  @Test
+  void should_refuse_resume_when_a_compensation_was_journalled_but_never_finished() {
+    journalInterruptedAt("s1", "s2");
+    fx.store.appendTransition(
+        RUN, "s2", "apply", Optional.of("RUNNING"), "FAILED", Optional.empty());
+    fx.store.appendTransition(
+        RUN, "s2", "apply", Optional.of("FAILED"), "COMPENSATING", Optional.empty());
+    Plan plan = EngineFixture.plan("p1", fx.step("s1", "apply"), fx.step("s2", "apply"));
+
+    RunOutcome outcome = recovery.resume(plan, RUN, fx.context(RUN), RunOptions.DEFAULT);
+
+    assertThat(outcome).isInstanceOf(RunOutcome.PrecheckFailed.class);
+    assertThat(fx.trace).isEmpty();
+  }
+
+  @Test
+  void should_compensate_the_interrupted_compensation_again_when_rolling_back() {
+    journalInterruptedAt("s1", "s2");
+    fx.store.appendTransition(
+        RUN, "s2", "apply", Optional.of("RUNNING"), "FAILED", Optional.empty());
+    fx.store.appendTransition(
+        RUN, "s2", "apply", Optional.of("FAILED"), "COMPENSATING", Optional.empty());
+    Plan plan = EngineFixture.plan("p1", fx.step("s1", "apply"), fx.step("s2", "apply"));
+
+    RunOutcome outcome = recovery.rollback(plan, RUN, fx.context(RUN));
+
+    assertThat(outcome).isInstanceOf(RunOutcome.RolledBack.class);
+    assertThat(fx.trace).containsExactly("comp:s2", "comp:s1");
+  }
+
+  /** GA review #36: SKIPPED is written only while rolling back. */
+  @Test
+  void should_refuse_resume_when_a_step_was_skipped_by_a_rollback() {
+    journalInterruptedAt("s1", "s2");
+    fx.store.appendTransition(
+        RUN, "s2", "apply", Optional.of("RUNNING"), "FAILED", Optional.empty());
+    fx.store.appendTransition(
+        RUN, "s2", "apply", Optional.of("FAILED"), "SKIPPED", Optional.of("irreversible"));
+    Plan plan = EngineFixture.plan("p1", fx.step("s1", "apply"), fx.step("s2", "apply"));
+
+    RunOutcome outcome = recovery.resume(plan, RUN, fx.context(RUN), RunOptions.DEFAULT);
+
+    assertThat(outcome).isInstanceOf(RunOutcome.PrecheckFailed.class);
+    assertThat(fx.trace).isEmpty();
+  }
+
   @Test
   void should_compensate_succeeded_steps_in_reverse_when_rolling_back() {
     journalInterruptedAt("s1", "s2", "s3");
@@ -237,7 +284,8 @@ class RecoveryTest {
     assertThat(outcome).isInstanceOf(RunOutcome.RolledBack.class);
     assertThat(fx.trace).containsExactly("comp:s2", "comp:s1");
     assertThat(fx.store.transitions(RUN).stream().map(t -> t.stepId() + ":" + t.toState()))
-        .endsWith("s2:FAILED", "s2:ROLLED_BACK", "s1:ROLLED_BACK");
+        .endsWith(
+            "s2:FAILED", "s2:COMPENSATING", "s2:ROLLED_BACK", "s1:COMPENSATING", "s1:ROLLED_BACK");
   }
 
   /**
@@ -281,7 +329,12 @@ class RecoveryTest {
     assertThat(outcome).isInstanceOf(RunOutcome.RolledBack.class);
     assertThat(fx.trace).containsExactly("comp:s2", "comp:s1");
     assertThat(fx.store.transitions(RUN).stream().map(t -> t.stepId() + ":" + t.toState()))
-        .endsWith("s2:ROLLBACK_FAILED", "s2:ROLLED_BACK", "s1:ROLLED_BACK");
+        .endsWith(
+            "s2:ROLLBACK_FAILED",
+            "s2:COMPENSATING",
+            "s2:ROLLED_BACK",
+            "s1:COMPENSATING",
+            "s1:ROLLED_BACK");
   }
 
   @Test

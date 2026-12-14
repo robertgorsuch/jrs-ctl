@@ -59,7 +59,7 @@ public final class Recovery {
       switch (st) {
         case PENDING, RUNNING, FAILED -> interrupted = i;
         case SUCCEEDED, SKIPPED -> lastCompleted = i;
-        case ROLLED_BACK, ROLLBACK_FAILED -> {}
+        case ROLLED_BACK, ROLLBACK_FAILED, COMPENSATING -> {}
       }
     }
     return interrupted >= 0 ? interrupted : lastCompleted + 1;
@@ -74,8 +74,10 @@ public final class Recovery {
       return planDrifted(runId, unknown);
     }
     Context runCtx = forRun(ctx, runId);
-    if (journal.containsValue(StepState.ROLLED_BACK)
-        || journal.containsValue(StepState.ROLLBACK_FAILED)) {
+    // SKIPPED is written only while rolling back, and COMPENSATING marks a compensation that began:
+    // both are evidence that the run is undoing itself, so going forward is refused (GA review
+    // #35, #36).
+    if (rollbackBegan(journal)) {
       return new RunOutcome.PrecheckFailed(
           firstRolledBack(journal),
           "run " + runId + " already began rolling back; resume is not available",
@@ -160,10 +162,20 @@ public final class Recovery {
         : new Context(runId, ctx.home(), ctx.platform(), ctx.cancel(), ctx.services());
   }
 
+  private static boolean isRollbackState(StepState state) {
+    return switch (state) {
+      case ROLLED_BACK, ROLLBACK_FAILED, COMPENSATING, SKIPPED -> true;
+      case PENDING, RUNNING, SUCCEEDED, FAILED -> false;
+    };
+  }
+
+  private static boolean rollbackBegan(Map<String, StepState> journal) {
+    return journal.values().stream().anyMatch(Recovery::isRollbackState);
+  }
+
   private static String firstRolledBack(Map<String, StepState> journal) {
     return journal.entrySet().stream()
-        .filter(
-            e -> e.getValue() == StepState.ROLLED_BACK || e.getValue() == StepState.ROLLBACK_FAILED)
+        .filter(e -> isRollbackState(e.getValue()))
         .map(Map.Entry::getKey)
         .findFirst()
         .orElse("");

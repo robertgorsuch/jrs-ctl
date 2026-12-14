@@ -41,7 +41,12 @@ class RunnerTest {
     return fx.runner.run(plan, fx.context(RUN), EngineFixture.fingerprint(), RunOptions.DEFAULT);
   }
 
+  /** The journal without the COMPENSATING markers, so a sequence reads as it did before them. */
   private List<String> journal() {
+    return journalWithMarkers().stream().filter(s -> !s.endsWith(":COMPENSATING")).toList();
+  }
+
+  private List<String> journalWithMarkers() {
     return fx.store.transitions(RUN).stream().map(t -> t.stepId() + ":" + t.toState()).toList();
   }
 
@@ -483,7 +488,7 @@ class RunnerTest {
   }
 
   @Test
-  void should_skip_the_failing_step_and_compensate_the_rest_when_it_is_irreversible() {
+  void should_report_exit_4_naming_the_step_when_the_failing_step_is_irreversible() {
     Plan plan =
         EngineFixture.plan(
             "p1",
@@ -494,9 +499,14 @@ class RunnerTest {
 
     RunOutcome outcome = run(plan);
 
-    assertThat(outcome).isInstanceOf(RunOutcome.RolledBack.class);
+    // The rest is still compensated, but the irreversible step's partial effect stands, so the run
+    // is rollback-incomplete (exit 4), not rolled back (GA review #38).
+    assertThat(outcome).isInstanceOf(RunOutcome.Failed.class);
+    assertThat(outcome.exitCode()).isEqualTo(4);
+    assertThat(((RunOutcome.Failed) outcome).cause()).contains("s2 is irreversible");
     assertThat(fx.trace).containsExactly("exec:s1", "exec:s2", "comp:s1");
-    assertThat(journal()).endsWith("s2:FAILED", "s2:SKIPPED", "s1:ROLLED_BACK");
+    assertThat(journalWithMarkers())
+        .endsWith("s2:FAILED", "s2:SKIPPED", "s1:COMPENSATING", "s1:ROLLED_BACK");
   }
 
   @Test

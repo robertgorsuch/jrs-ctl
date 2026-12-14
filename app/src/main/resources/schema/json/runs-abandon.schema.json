@@ -9,7 +9,7 @@
     "runId": { "type": "string" },
     "abandoned": { "const": true },
     "completed": { "type": "array", "items": { "type": "string" }, "description": "Steps whose last journal state is SUCCEEDED or SKIPPED." },
-    "interrupted": { "type": "array", "items": { "type": "string" }, "description": "Steps last seen PENDING, RUNNING or FAILED." },
+    "interrupted": { "type": "array", "items": { "type": "string" }, "description": "Steps last seen PENDING, RUNNING, FAILED or COMPENSATING." },
     "rolledBack": { "type": "array", "items": { "type": "string" }, "description": "Steps last seen ROLLED_BACK or ROLLBACK_FAILED." },
     "notStarted": { "type": "array", "items": { "type": "string" }, "description": "Steps of the stored plan the journal never reached." },
     "serviceLeftStopped": { "type": "boolean", "description": "The run's last service step to succeed stopped the service." }
