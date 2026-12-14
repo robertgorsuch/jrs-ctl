@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-14 (recovery rebuilds the run that was confirmed; GA review #39, #43)
+
+- §6.6: the stored arguments of a run now carry `rollbackAll` (when `--rollback-all` was given), which `runs recover --resume` applies again, and the SHA-256 of the hotfix bundle (`bundleSha256`) or import archive (`archiveSha256`). Recovery refuses to rebuild the plan when that file was replaced or can no longer be read; the message names both hashes and the way out (`runs abandon`). Arguments stored by earlier versions carry neither and are not checked.
+
 ## Draft 1.2 amendment — 2026-12-14 (a journal-write failure after a change leaves the run pending; GA review #37)
 
 - §18: when the journal cannot be written after a step changed state, the run is left pending and exits 8 (it was ended FAILED with exit 4, which made the advised `runs recover` refuse it). Before any change it still ends exit 2 with "nothing was changed".
