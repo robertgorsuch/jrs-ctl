@@ -207,6 +207,7 @@ final class PostUpgradeSteps {
       }
       try (JdbcConnector.Session session =
           settings.get().open(rt.jdbc(), rt.services().secrets())) {
+        session.bind(ctx.cancel());
         session.executeStatement(CACHE_UPDATE);
         session.executeStatement(CACHE_DELETE);
         Logs.info(rt, ctx, out, this, "repository cache cleared (" + session.product() + ")");

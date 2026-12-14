@@ -198,6 +198,7 @@ final class SchemaDrop {
     }
     try (JdbcConnector.Session session =
         in.jdbc().withUrl(in.catalog().adminUrl()).open(rt.jdbc(), rt.services().secrets())) {
+      session.bind(ctx.cancel());
       if (!session.queryHasRow(in.catalog().existsSql(schema))) {
         Steps.info(
             rt.services(),

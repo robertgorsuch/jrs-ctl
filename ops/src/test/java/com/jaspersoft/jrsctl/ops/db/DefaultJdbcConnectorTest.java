@@ -3,6 +3,7 @@ package com.jaspersoft.jrsctl.ops.db;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.jaspersoft.jrsctl.core.engine.CancellationToken;
 import com.jaspersoft.jrsctl.core.secrets.Secret;
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -177,5 +178,38 @@ class DefaultJdbcConnectorTest {
     assertThatThrownBy(() -> session.queryHasRow("SELECT 1 FROM t"))
         .as("the connection is gone with the loader")
         .isInstanceOf(JdbcException.class);
+  }
+
+  @Test
+  void should_abort_a_running_statement_when_the_bound_token_is_cancelled() throws Exception {
+    CancellationToken token = new CancellationToken();
+    try (JdbcConnector.Session session =
+        connector.connect(driverDir, url(), Optional.empty(), Optional.empty())) {
+      session.bind(token);
+      Thread canceller =
+          new Thread(
+              () -> {
+                try {
+                  Thread.sleep(500);
+                } catch (InterruptedException e) {
+                  return;
+                }
+                token.cancel("test");
+              });
+      canceller.start();
+      long start = System.nanoTime();
+
+      assertThatThrownBy(
+              () ->
+                  session.executeStatement(
+                      "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c)"
+                          + " SELECT count(*) FROM c"))
+          .isInstanceOfSatisfying(
+              JdbcException.class,
+              e -> assertThat(e.kind()).isEqualTo(JdbcException.Kind.SQL_FAILED));
+
+      assertThat(java.time.Duration.ofNanos(System.nanoTime() - start))
+          .isLessThan(java.time.Duration.ofSeconds(20));
+    }
   }
 }

@@ -1,5 +1,6 @@
 package com.jaspersoft.jrsctl.ops.db;
 
+import com.jaspersoft.jrsctl.core.engine.CancellationToken;
 import com.jaspersoft.jrsctl.core.secrets.Secret;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -22,6 +23,14 @@ public interface JdbcConnector {
 
   /** One open connection plus the class loader that hosts its driver. */
   interface Session extends AutoCloseable {
+
+    /**
+     * Makes statements that run from now on abort when {@code token} is cancelled: the driver is
+     * asked to cancel the statement in flight, which then fails with {@link
+     * JdbcException.Kind#SQL_FAILED}. Without a bound token a hung database can only be ended by
+     * the statement timeout.
+     */
+    default void bind(CancellationToken token) {}
 
     /** Database product name and version as the driver reports them. */
     String product();
