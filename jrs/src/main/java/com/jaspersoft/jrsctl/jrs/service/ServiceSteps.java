@@ -249,6 +249,24 @@ public final class ServiceSteps {
       }
     }
 
+    /** Polls the server for up to the wait cap, with doubling delays and cancellation. */
+    private static boolean answersWithin(ServiceRuntime rt, Context ctx) {
+      Duration waited = Duration.ZERO;
+      Duration delay = Duration.ofSeconds(1);
+      while (!answers(rt)) {
+        waited = waited.plus(delay);
+        if (waited.compareTo(WAIT_CAP) > 0 || ctx.cancel().isCancelled()) {
+          return false;
+        }
+        rt.sleeper().sleep(delay, ctx.cancel());
+        delay =
+            delay.compareTo(Duration.ofSeconds(8)) >= 0
+                ? Duration.ofSeconds(15)
+                : delay.multipliedBy(2);
+      }
+      return true;
+    }
+
     private boolean markerSaysStopTimedOut(Context ctx) {
       try {
         return MARKER_STOP_TIMED_OUT.equals(Files.readString(marker(ctx), StandardCharsets.UTF_8));
@@ -357,19 +375,42 @@ public final class ServiceSteps {
             "service was not stopped by this run; leaving it as is");
         return StepResult.ok();
       }
-      if (markerSaysStopTimedOut(ctx)
-          && rt.controller().state() != ServiceController.State.STOPPED
-          && !answers(rt)) {
-        // Starting a service that already reports running does nothing, and reporting "rolled
-        // back" here would leave an operator believing a half-stopped server is serving. A server
-        // that still answers is simply up, which is the ordinary rollback.
-        return recoverable(
-            "the stop timed out and the service still reports running, but the server no longer"
-                + " answers requests",
-            "restart the service by hand (stop the lingering process, then start it), then run"
-                + " `jrsctl doctor`");
+      boolean timedOut = markerSaysStopTimedOut(ctx);
+      if (timedOut && rt.controller().state() != ServiceController.State.STOPPED && !answers(rt)) {
+        // The JVM outlived the stop and no longer serves. Starting a service that reports running
+        // does nothing, so give the process one more stop attempt (it ends it where
+        // service.forceStopAfterSeconds is set) and start only once it is really gone.
+        log(
+            rt,
+            ctx,
+            out,
+            this,
+            Event.Log.Level.WARN,
+            "the stop timed out and the server no longer answers; stopping the lingering process"
+                + " again before the restart");
+        ServiceController.State again;
+        try {
+          again = rt.controller().stop(rt.serviceTimeout(), ctx.cancel()::isCancelled);
+        } catch (RuntimeException e) {
+          again = rt.controller().state();
+        }
+        if (again != ServiceController.State.STOPPED) {
+          // Reporting "rolled back" here would leave an operator believing a half-stopped server
+          // is serving.
+          return recoverable(
+              "the stop timed out and the service still reports running, but the server no longer"
+                  + " answers requests",
+              "restart the service by hand (stop the lingering process, then start it), then run"
+                  + " `jrsctl doctor`");
+        }
       }
       StepResult result = start(rt, ctx.cancel()::isCancelled);
+      if (result instanceof StepResult.Ok && timedOut && !answersWithin(rt, ctx)) {
+        // A started service is not a serving one; the marker stays so a later attempt knows.
+        return recoverable(
+            "the service was restarted after a timed-out stop but the server does not answer",
+            "check the Tomcat log, restart the service by hand, then run `jrsctl doctor`");
+      }
       if (result instanceof StepResult.Ok) {
         try {
           Files.deleteIfExists(marker(ctx));

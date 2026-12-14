@@ -150,7 +150,35 @@ class ServiceStepsTest {
     assertThat(result).isInstanceOf(StepResult.Failed.class);
     assertThat(comp).isInstanceOf(StepResult.Failed.class);
     assertThat(((StepResult.Failed) comp).failure().cause()).contains("no longer answers");
-    assertThat(fx.service.calls()).containsExactly("stop");
+    assertThat(fx.service.calls()).containsExactly("stop", "stop");
+  }
+
+  /** GA review #392: a lingering JVM gets a second stop, then the restart must be verified. */
+  @Test
+  void should_stop_the_lingering_process_again_then_start_when_the_stop_timed_out() {
+    fx.service.lingers();
+    FakeJrsAdapter dead = new FakeJrsAdapter();
+    int[] answered = {0};
+    dead.refreshIdentityBehaviour =
+        () -> {
+          // dead until the restart, then answers
+          if (!fx.service.calls().contains("start")) {
+            throw new JrsUnreachableException(
+                URI.create("http://localhost:1/jasperserver-pro"), "connection refused", "", null);
+          }
+          answered[0]++;
+          return null;
+        };
+    Step stop = stop("apply");
+    Context ctx = fx.context(config, dead);
+
+    stop.execute(ctx, EventSink.discard());
+    fx.service.endLingering();
+    StepResult comp = stop.compensate(ctx, EventSink.discard());
+
+    assertThat(comp).isInstanceOf(StepResult.Ok.class);
+    assertThat(fx.service.calls()).containsExactly("stop", "stop", "start");
+    assertThat(answered[0]).isPositive();
   }
 
   /** A stop that timed out with the server still answering is the ordinary clean rollback. */
