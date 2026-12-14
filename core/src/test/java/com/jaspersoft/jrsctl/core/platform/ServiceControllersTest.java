@@ -49,6 +49,26 @@ class ServiceControllersTest {
     assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
   }
 
+  /** GA review #392: a start refused during STOP_PENDING is about timing, not rights. */
+  @Test
+  void should_not_blame_rights_when_start_is_refused_during_stop_pending() {
+    FakeProcessRunner runner =
+        new FakeProcessRunner()
+            .on(SC_QUERY, scState("STOP_PENDING"))
+            .on(
+                SC_START,
+                Response.failing(
+                    1056,
+                    "[SC] StartService FAILED 1056:",
+                    "An instance of the service is running"));
+    WindowsServiceController controller = new WindowsServiceController(runner, SERVICE, POLL);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> controller.start(TIMEOUT))
+        .isInstanceOf(ServiceControlException.class)
+        .hasMessageContaining("still stopping")
+        .hasMessageNotContaining("administrator");
+  }
+
   @Test
   void should_fail_fast_when_systemd_refuses_the_start_command() {
     List<String> isActive = List.of("systemctl", "is-active", "jasperreports");
