@@ -7,7 +7,6 @@ import com.jaspersoft.jrsctl.core.engine.RunIds;
 import com.jaspersoft.jrsctl.core.engine.RunLock;
 import com.jaspersoft.jrsctl.core.engine.RunOptions;
 import com.jaspersoft.jrsctl.core.engine.RunRecord;
-import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.Transition;
 import com.jaspersoft.jrsctl.core.json.Json;
 import com.jaspersoft.jrsctl.core.redact.Redactor;
@@ -15,6 +14,7 @@ import com.jaspersoft.jrsctl.core.state.AuditActor;
 import com.jaspersoft.jrsctl.core.state.SnapshotRecord;
 import com.jaspersoft.jrsctl.core.state.StateStore;
 import com.jaspersoft.jrsctl.core.state.StoredPlan;
+import com.jaspersoft.jrsctl.ops.PlanDrift;
 import com.jaspersoft.jrsctl.ops.PlanRegistry;
 import com.jaspersoft.jrsctl.ops.RunAbandon;
 import com.jaspersoft.jrsctl.ops.Services;
@@ -617,23 +617,17 @@ final class RunsCommand implements Runnable {
         } catch (RuntimeException e) {
           return ExitCodes.reportPlanningFailure(out, err, global.json(), e);
         }
-        // recovery walks the journal by step position, so a rebuilt plan whose steps differ from
-        // the one that ran (an embedded hotfix classified differently now) must not be used
-        List<String> storedIds = new ArrayList<>();
-        parse(stored.get().planJson())
-            .path("steps")
-            .forEach(s -> storedIds.add(s.path("id").asText()));
-        List<String> rebuiltIds = plan.steps().stream().map(Step::id).toList();
-        if (!storedIds.isEmpty() && !storedIds.equals(rebuiltIds)) {
+        // recovery walks the journal by step position, so a rebuilt plan that differs from the one
+        // the operator confirmed (steps inserted or dropped, a request input changed) must not be
+        // used (GA review #40)
+        Optional<String> drift = PlanDrift.difference(stored.get().planJson(), plan);
+        if (drift.isPresent()) {
           return ExitCodes.fail(
               out,
               err,
               global.json(),
               ExitCodes.PRECHECK_FAILED,
-              "run "
-                  + runId
-                  + " cannot be rebuilt: its steps differ from the stored plan now that the"
-                  + " server has changed",
+              "run " + runId + " cannot be rebuilt: " + drift.get(),
               Optional.of("close it with `jrsctl runs abandon " + runId + "` and restore by hand"));
         }
         store.audit(
