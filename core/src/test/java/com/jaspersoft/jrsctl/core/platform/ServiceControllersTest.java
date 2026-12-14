@@ -23,11 +23,22 @@ class ServiceControllersTest {
   private static final List<String> SC_START =
       List.of(WindowsTools.path("sc.exe"), "start", SERVICE);
 
+  /** The numeric code sc.exe prints before the state name. */
+  private static int code(String state) {
+    return switch (state) {
+      case "STOPPED" -> 1;
+      case "START_PENDING" -> 2;
+      case "STOP_PENDING" -> 3;
+      case "RUNNING" -> 4;
+      default -> throw new IllegalArgumentException(state);
+    };
+  }
+
   private static Response scState(String state) {
     return Response.ok(
         "SERVICE_NAME: " + SERVICE,
         "        TYPE               : 10  WIN32_OWN_PROCESS",
-        "        STATE              : 3  " + state,
+        "        STATE              : " + code(state) + "  " + state,
         "                                (STOPPABLE, NOT_PAUSABLE, ACCEPTS_SHUTDOWN)");
   }
 
@@ -47,6 +58,27 @@ class ServiceControllersTest {
         .hasMessageContaining("Access is denied")
         .hasMessageContaining("administrator");
     assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(2));
+  }
+
+  /** GA review #51: the state comes from the numeric code, so a localized label still parses. */
+  @Test
+  void should_parse_the_state_of_localized_sc_output() {
+    List<String> german =
+        List.of(
+            "SERVICENAME: " + SERVICE,
+            "        TYP                : 10  WIN32_OWN_PROCESS",
+            "        ZUSTAND            : 4  RUNNING",
+            "                                (STOPPABLE, NOT_PAUSABLE, ACCEPTS_SHUTDOWN)");
+    List<String> translatedName =
+        List.of(
+            "        TYPE               : 4  ADAPTER",
+            "        STATE              : 3  ARRET_EN_COURS");
+
+    assertThat(WindowsServiceController.parseState(german)).isEqualTo(State.RUNNING);
+    assertThat(WindowsServiceController.parseState(translatedName)).isEqualTo(State.STOPPING);
+    assertThat(WindowsServiceController.parseState(List.of("        TYPE : 4  ADAPTER")))
+        .as("a TYPE line must not be mistaken for a state")
+        .isEqualTo(State.UNKNOWN);
   }
 
   /** GA review #392: a start refused during STOP_PENDING is about timing, not rights. */

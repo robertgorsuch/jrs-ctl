@@ -72,15 +72,35 @@ interface TomcatProcessFinder {
      */
     boolean belongsTo(Path dir) {
       Path wanted = dir.toAbsolutePath().normalize();
-      if (catalinaHome.map(h -> h.startsWith(wanted)).orElse(false)
-          || catalinaBase.map(b -> b.startsWith(wanted)).orElse(false)) {
+      // A symlinked or junctioned install: the process reports the real path and the operator
+      // names the link (or the reverse), so compare canonical forms as well (GA review #49).
+      Path wantedReal = canonical(wanted);
+      if (catalinaHome.map(h -> under(h, wanted, wantedReal)).orElse(false)
+          || catalinaBase.map(b -> under(b, wanted, wantedReal)).orElse(false)) {
         return true;
       }
       if (commandLine.isBlank()) {
         return false;
       }
-      String needle = wanted.toString().toLowerCase(Locale.ROOT);
-      return commandLine.toLowerCase(Locale.ROOT).contains(needle);
+      String line = commandLine.toLowerCase(Locale.ROOT);
+      return line.contains(wanted.toString().toLowerCase(Locale.ROOT))
+          || line.contains(wantedReal.toString().toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean under(Path candidate, Path wanted, Path wantedReal) {
+      return candidate.startsWith(wanted)
+          || candidate.startsWith(wantedReal)
+          || canonical(candidate).startsWith(wantedReal);
+    }
+
+    /** The real path when it resolves, else the normalised absolute path. */
+    private static Path canonical(Path p) {
+      Path abs = p.toAbsolutePath().normalize();
+      try {
+        return abs.toRealPath();
+      } catch (java.io.IOException | RuntimeException e) {
+        return abs;
+      }
     }
 
     /** A JVM nothing could be read from: it may or may not be the watched Tomcat. */

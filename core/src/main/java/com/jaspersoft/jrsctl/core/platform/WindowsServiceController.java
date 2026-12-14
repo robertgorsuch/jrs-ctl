@@ -19,8 +19,12 @@ import java.util.regex.Pattern;
  */
 public final class WindowsServiceController extends PollingServiceController {
 
+  /**
+   * A line of {@code sc.exe query} of the form {@code <label> : <code> <NAME>}. The label is
+   * localized on non-English Windows, so the state is read from the numeric code (GA review #51).
+   */
   private static final Pattern STATE_LINE =
-      Pattern.compile("^\\s*STATE\\s*:\\s*\\d+\\s+([A-Z_]+)", Pattern.CASE_INSENSITIVE);
+      Pattern.compile("^\\s*([^:\\s][^:]*?)\\s*:\\s*(\\d+)\\s+(\\S+)");
 
   private final String serviceName;
 
@@ -46,17 +50,39 @@ public final class WindowsServiceController extends PollingServiceController {
   static State parseState(List<String> lines) {
     for (String line : lines) {
       Matcher m = STATE_LINE.matcher(line);
-      if (m.find()) {
-        return switch (m.group(1).toUpperCase(Locale.ROOT)) {
-          case "RUNNING" -> State.RUNNING;
-          case "STOPPED" -> State.STOPPED;
-          case "START_PENDING", "CONTINUE_PENDING" -> State.STARTING;
-          case "STOP_PENDING", "PAUSE_PENDING" -> State.STOPPING;
-          default -> State.UNKNOWN;
-        };
+      if (!m.find()) {
+        continue;
+      }
+      State byCode = fromCode(m.group(2));
+      String name = m.group(3).toUpperCase(Locale.ROOT);
+      // The TYPE line has the same shape ("TYPE : 10 WIN32_OWN_PROCESS"), so take a line only when
+      // its label is STATE or its state name agrees with its code.
+      boolean stateLabel = m.group(1).equalsIgnoreCase("STATE");
+      if (byCode != State.UNKNOWN && (stateLabel || fromName(name) == byCode)) {
+        return byCode;
       }
     }
     return State.UNKNOWN;
+  }
+
+  private static State fromCode(String code) {
+    return switch (code) {
+      case "4" -> State.RUNNING;
+      case "1" -> State.STOPPED;
+      case "2", "5" -> State.STARTING;
+      case "3", "6" -> State.STOPPING;
+      default -> State.UNKNOWN;
+    };
+  }
+
+  private static State fromName(String name) {
+    return switch (name) {
+      case "RUNNING" -> State.RUNNING;
+      case "STOPPED" -> State.STOPPED;
+      case "START_PENDING", "CONTINUE_PENDING" -> State.STARTING;
+      case "STOP_PENDING", "PAUSE_PENDING" -> State.STOPPING;
+      default -> State.UNKNOWN;
+    };
   }
 
   private static final String REMEDIATION =
