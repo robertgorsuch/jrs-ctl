@@ -236,6 +236,66 @@ class Phase7DistributionTest {
         .doesNotContain("Actian");
   }
 
+  /**
+   * GA review #250: the launchers were only ever checked for exit 0. A launcher that swallowed
+   * jrsctl's exit code would report success for a failed rollback, so a usage error (1) and an
+   * unknown run (2, a precheck) must come through unchanged.
+   */
+  @Test
+  void launcher_passes_jrsctls_non_zero_exit_codes_through(@TempDir Path tmp) throws Exception {
+    assumeImageBuilt();
+
+    Launch usage = launch(image, tmp, "--no-such-option");
+    assertThat(usage.exit()).as("usage error\n%s\n%s", usage.stdout(), usage.stderr()).isEqualTo(1);
+
+    Launch unknownRun = launch(image, tmp, "runs", "show", "r-no-such-run");
+    assertThat(unknownRun.exit())
+        .as("unknown run\n%s\n%s", unknownRun.stdout(), unknownRun.stderr())
+        .isEqualTo(2);
+  }
+
+  @Test
+  void powershell_launcher_passes_jrsctls_non_zero_exit_codes_through(@TempDir Path tmp)
+      throws Exception {
+    Assumptions.assumeTrue(WINDOWS, "the PowerShell launcher is the Windows entry point");
+    assumeImageBuilt();
+
+    Launch usage = runPowershellLauncher(image.resolve("bin/jrsctl.ps1"), tmp, "--no-such-option");
+    assertThat(usage.exit()).as("usage error\n%s\n%s", usage.stdout(), usage.stderr()).isEqualTo(1);
+
+    Launch unknownRun =
+        runPowershellLauncher(
+            image.resolve("bin/jrsctl.ps1"), tmp, "runs", "show", "r-no-such-run");
+    assertThat(unknownRun.exit())
+        .as("unknown run\n%s\n%s", unknownRun.stdout(), unknownRun.stderr())
+        .isEqualTo(2);
+  }
+
+  /**
+   * GA review #245: a jrsctl.cmd copied away from its install must say the runtime is missing and
+   * exit 2, not the 3 cmd.exe ends with (jrsctl's "failed and rolled back").
+   */
+  @Test
+  void batch_launcher_fails_with_2_and_a_message_when_the_runtime_is_missing(@TempDir Path tmp)
+      throws Exception {
+    Assumptions.assumeTrue(WINDOWS, "jrsctl.cmd is the Windows batch launcher");
+    assumeImageBuilt();
+    Path lonely = tmp.resolve("unpacked").resolve("bin").resolve("jrsctl.cmd");
+    Files.createDirectories(lonely.getParent());
+    Files.copy(image.resolve("bin/jrsctl.cmd"), lonely);
+
+    List<String> cmd =
+        List.of(
+            Path.of(System.getenv("SystemRoot"), "System32", "cmd.exe").toString(),
+            "/c",
+            lonely.toString(),
+            "--version");
+    Launch r = run(cmd, tmp.resolve("home"));
+
+    assertThat(r.exit()).as("stdout=%s stderr=%s", r.stdout(), r.stderr()).isEqualTo(2);
+    assertThat(r.stderr()).contains("jrsctl").contains("missing");
+  }
+
   record Launch(int exit, String stdout, String stderr) {}
 
   /** Runs the launcher of {@code root} with a scrubbed environment and {@code home} as home. */

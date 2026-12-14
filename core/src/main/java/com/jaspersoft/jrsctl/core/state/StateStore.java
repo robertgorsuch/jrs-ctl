@@ -186,9 +186,10 @@ public final class StateStore implements Journal, AutoCloseable {
   public static String corruptionRemediation(Path file) {
     return "stop every jrsctl process, move "
         + file
-        + " aside (for example to state.db.corrupt-<date>), then restore state.db from the most"
-        + " recent support bundle or let jrsctl create a fresh one; runs and installed hotfixes"
-        + " recorded only in the damaged file are not recoverable from it";
+        + " aside (for example to state.db.corrupt-<date>), then restore state.db (with state.db-wal"
+        + " and state.db-shm) from your backup of the jrsctl home, taken while no jrsctl process"
+        + " was running, or let jrsctl create a fresh one; runs and installed hotfixes recorded"
+        + " only in the damaged file are not recoverable from it";
   }
 
   private static String quickCheck(Connection c) throws SQLException {

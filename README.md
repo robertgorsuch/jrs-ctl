@@ -361,7 +361,7 @@ jrsctl asks for the passphrase when it needs to open the store.
 Settings, history and backups are kept in one folder, the **jrsctl home**:
 
 - Windows: `C:\ProgramData\jrsctl`
-- Linux: `/var/lib/jrsctl` (or `~/.jrsctl` if that isn't writable)
+- Linux: `/var/lib/jrsctl` (or `~/.jrsctl` when `/var/lib/jrsctl` does not exist and cannot be created; if it exists and your account cannot write it, jrsctl stops and says so: run as root, or use `--home`)
 
 The main files are `config.yaml` (the settings `init` wrote), `snapshots\` (backups taken before each change) and `logs\jrsctl.log`. Passwords never appear in any of them. Back this folder up along with the server.
 

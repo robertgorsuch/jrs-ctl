@@ -102,8 +102,9 @@ cannot be trusted is worse than none. What to do:
 1. Stop every jrsctl process.
 2. Move the file aside: `state.db` to `state.db.corrupt-<date>` (and `state.db-wal`,
    `state.db-shm` next to it, if present). Keep the copies for support.
-3. Restore `state.db` from the most recent support bundle, or start with none: jrsctl creates a
-   fresh one on the next command. A fresh store does not know the hotfixes installed or the runs
+3. Restore `state.db` (with `state.db-wal` and `state.db-shm`) from your backup of the jrsctl
+   home, taken while no jrsctl process was running (a support bundle does not hold it), or start
+   with none: jrsctl creates a fresh one on the next command. A fresh store does not know the hotfixes installed or the runs
    made through the damaged one; `jrsctl hotfix list` will be empty until they are re-registered.
 4. Run `jrsctl doctor`; the `state` item must be PASS before any mutating command.
 
