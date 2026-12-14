@@ -120,6 +120,12 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Maven wrapper distribution (its own cache, so an unrelated pom edit or a quiet week does not force a fresh download at release time)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper
+          key: mvn-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: mvn-wrapper-${{ runner.os }}-
       - name: Unpack a source ZIP (no .git, no executable bits)
         run: |
           set -euo pipefail
@@ -129,7 +135,10 @@ jobs:
           test ! -x "$RUNNER_TEMP/archive/jrsctl/mvnw"
       - name: Unit tests and acceptance as root, from the unpacked ZIP
         working-directory: ${{ runner.temp }}/archive/jrsctl
-        run: bash scripts/ci-retry.sh sudo env "JAVA_HOME=$JAVA_HOME" "PATH=$PATH" bash scripts/mvn.sh -fae verify -Djacoco.skip=true -Dmaven.repo.local="$HOME/.m2/repository"
+        # MAVEN_USER_HOME: under sudo the wrapper would look for the Maven distribution in root's
+        # home, miss the one the cache step restored for the runner user, and download it from
+        # Maven Central on every run, which Central refuses now and then (429).
+        run: bash scripts/ci-retry.sh sudo env "JAVA_HOME=$JAVA_HOME" "PATH=$PATH" "MAVEN_USER_HOME=$HOME/.m2" bash scripts/mvn.sh -fae verify -Djacoco.skip=true -Dmaven.repo.local="$HOME/.m2/repository"
 
   integration:
     name: integration (Testcontainers, Linux only)
