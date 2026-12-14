@@ -16,6 +16,10 @@
 
 - §18: when the journal cannot be written after a step changed state, the run is left pending and exits 8 (it was ended FAILED with exit 4, which made the advised `runs recover` refuse it). Before any change it still ends exit 2 with "nothing was changed".
 
+## Draft 1.2 amendment — 2026-12-14 (recovery replays the confirmed plan; GA review #40)
+
+- §6.6: `runs recover` compares the rebuilt plan with the stored one before it resumes or rolls back: the ordered step list (id, phase, irreversibility) and every request-derived fingerprint input. A difference exits 2 and names the first one. Inputs that describe state a run changes itself (server, configuration, file and manifest hashes, the upgrade package listing) are not compared.
+
 ## Draft 1.2 amendment — 2026-12-14 (rollback is journalled; ADR-0071, GA review #35, #36, #38)
 
 - §6.4: `StepState` gains `COMPENSATING`, journalled before each compensation. A journal with `COMPENSATING` or `SKIPPED` refuses a forward resume; a rollback retries the interrupted compensation. A failing irreversible step ends the run with exit 4 (was 3), naming the step.
