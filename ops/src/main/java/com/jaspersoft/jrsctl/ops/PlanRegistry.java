@@ -18,6 +18,7 @@ import com.jaspersoft.jrsctl.ops.upgrade.UpgradeOperations;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -112,7 +113,8 @@ public final class PlanRegistry {
                 .get()
                 .planRollback(
                     required(args, "id"),
-                    new HotfixOperations.RollbackOptions(args.path("cascade").asBoolean(false))));
+                    new HotfixOperations.RollbackOptions(
+                        args.path("cascade").asBoolean(false), rollbackChain(args))));
     builders.put(EXPORT, args -> exim.get().planExport(exportOptions(args)));
     builders.put(
         IMPORT,
@@ -260,10 +262,25 @@ public final class PlanRegistry {
   }
 
   public static String rollbackArgs(String hotfixId, boolean cascade) {
+    return rollbackArgs(hotfixId, cascade, List.of());
+  }
+
+  /** As above, with the resolved chain (newest first) so an interrupted run rebuilds from it. */
+  public static String rollbackArgs(String hotfixId, boolean cascade, List<String> chain) {
     ObjectNode node = Json.mapper().createObjectNode();
     node.put("id", hotfixId);
     node.put("cascade", cascade);
+    if (!chain.isEmpty()) {
+      ArrayNode ids = node.putArray("chain");
+      chain.forEach(ids::add);
+    }
     return Json.write(node);
+  }
+
+  private static List<String> rollbackChain(JsonNode args) {
+    List<String> chain = new java.util.ArrayList<>();
+    args.path("chain").forEach(n -> chain.add(n.asText()));
+    return chain;
   }
 
   public static String exportArgs(ExportImportOperations.ExportOptions o) {

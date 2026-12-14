@@ -366,9 +366,14 @@ public final class DefaultHotfixOperations implements HotfixOperations {
   }
 
   @Override
-  public Plan planRollback(String hotfixId, RollbackOptions options) {
+  public List<String> rollbackChain(String hotfixId, RollbackOptions options) {
     Objects.requireNonNull(hotfixId, "hotfixId");
     Objects.requireNonNull(options, "options");
+    return resolveChain(hotfixId, options.cascade());
+  }
+
+  /** Checks the target can be rolled back and returns the ids to roll back, newest first. */
+  private List<String> resolveChain(String hotfixId, boolean cascade) {
     StateStore store = rt.store();
     HotfixInstalled target =
         store
@@ -398,21 +403,38 @@ public final class DefaultHotfixOperations implements HotfixOperations {
     for (int i = 0; i < installed.size(); i++) {
       order.put(installed.get(i).id(), i);
     }
+    return RollbackChain.of(
+        store,
+        target,
+        order,
+        cascade,
+        id ->
+            store
+                .hotfix(id)
+                .flatMap(
+                    h ->
+                        storedManifest(
+                            rt.home().runDir(h.installedRunId()).resolve(ApplyInput.BUNDLE_DIR))));
+  }
+
+  @Override
+  public Plan planRollback(String hotfixId, RollbackOptions options) {
+    Objects.requireNonNull(hotfixId, "hotfixId");
+    Objects.requireNonNull(options, "options");
+    StateStore store = rt.store();
+    // A run being recovered carries the chain it resolved when it was planned; recomputing it from
+    // the ledger would see the hotfixes the interrupted run already rolled back as not installed
+    // and give a different plan (GA review #41).
     List<String> chain =
-        RollbackChain.of(
-            store,
-            target,
-            order,
-            options.cascade(),
-            id ->
-                store
-                    .hotfix(id)
-                    .flatMap(
-                        h ->
-                            storedManifest(
-                                rt.home()
-                                    .runDir(h.installedRunId())
-                                    .resolve(ApplyInput.BUNDLE_DIR))));
+        options.chain().isEmpty() ? resolveChain(hotfixId, options.cascade()) : options.chain();
+    for (String id : chain) {
+      if (store.hotfix(id).isEmpty()) {
+        throw new HotfixException(
+            HotfixException.PRECHECK,
+            "hotfix " + id + " of the stored rollback chain is no longer in the state store",
+            "run jrsctl hotfix list");
+      }
+    }
 
     List<Step> steps = new ArrayList<>();
     List<Path> touched = new ArrayList<>();

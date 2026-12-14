@@ -387,10 +387,12 @@ final class HotfixCommand implements Runnable {
       try (Bootstrap boot = Bootstrap.open(global, Env.vars(), Clock.systemUTC())) {
         Services services = boot.services();
         Plan planned;
+        List<String> chain;
         try {
-          planned =
-              HotfixOps.open(services)
-                  .planRollback(id, new HotfixOperations.RollbackOptions(cascade));
+          HotfixOperations ops = HotfixOps.open(services);
+          HotfixOperations.RollbackOptions options = new HotfixOperations.RollbackOptions(cascade);
+          planned = ops.planRollback(id, options);
+          chain = ops.rollbackChain(id, options);
         } catch (RuntimeException e) {
           return ExitCodes.reportPlanningFailure(out, err, global.json(), e);
         }
@@ -399,7 +401,7 @@ final class HotfixCommand implements Runnable {
             new PlanExecutor.Request(
                 planned,
                 PlanRegistry.HOTFIX_ROLLBACK,
-                PlanRegistry.rollbackArgs(id, cascade),
+                PlanRegistry.rollbackArgs(id, cascade, chain),
                 plan,
                 false));
       }

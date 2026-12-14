@@ -272,6 +272,27 @@ class HotfixRollbackTest {
     }
   }
 
+  /** GA review #41: recovery rebuilds the cascade from the stored chain, not from the ledger. */
+  @Test
+  void should_rebuild_the_same_cascade_plan_from_the_stored_chain_after_it_ran()
+      throws IOException {
+    try (HotfixFixture f = HotfixFixture.create(tmp)) {
+      installBoth(f);
+      Plan original = f.ops().planRollback(HotfixFixture.ID, CASCADE);
+      java.util.List<String> chain = f.ops().rollbackChain(HotfixFixture.ID, CASCADE);
+      assertThat(chain).containsExactly(HotfixFixture.ID2, HotfixFixture.ID);
+      assertThat(f.run(original, "r-cascade")).isInstanceOf(RunOutcome.Succeeded.class);
+
+      // the interrupted run changed the ledger: recomputing no longer finds the hotfix installed
+      assertThatThrownBy(() -> f.ops().planRollback(HotfixFixture.ID, CASCADE))
+          .isInstanceOf(HotfixException.class)
+          .hasMessageContaining("not installed");
+      Plan rebuilt = f.ops().planRollback(HotfixFixture.ID, new RollbackOptions(true, chain));
+
+      assertThat(HotfixFixture.ids(rebuilt)).isEqualTo(HotfixFixture.ids(original));
+    }
+  }
+
   @Test
   void should_re_apply_hotfix_when_rollback_fails_after_restore() throws IOException {
     try (HotfixFixture f = HotfixFixture.create(tmp)) {
