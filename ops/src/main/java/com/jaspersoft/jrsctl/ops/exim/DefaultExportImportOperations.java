@@ -336,8 +336,26 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
 
   // ---------------------------------------------------------------- import
 
+  /** What the server answered while each import plan of this process was made, by plan id. */
+  private final Map<String, String> recordedInputs =
+      java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+
+  @Override
+  public Optional<String> recordedServerInputs(Plan plan) {
+    return Optional.ofNullable(recordedInputs.get(plan.planId()));
+  }
+
   @Override
   public Plan planImport(ImportOptions options) {
+    return planImport(options, Optional.empty());
+  }
+
+  @Override
+  public Plan planImportRecovering(ImportOptions options, String recordedServerInputs) {
+    return planImport(options, Optional.of(ServerInputs.parse(recordedServerInputs)));
+  }
+
+  private Plan planImport(ImportOptions options, Optional<ServerInputs> replay) {
     Objects.requireNonNull(options, "options");
     Path archive = options.archive().toAbsolutePath().normalize();
     if (!Files.isRegularFile(archive)) {
@@ -349,7 +367,14 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
     } catch (IOException e) {
       throw new UncheckedIOException("cannot hash " + archive + ": " + e.getMessage(), e);
     }
-    JrsAdapter adapter = services.adapter().get();
+    // Every question this plan puts to the server goes through one adapter that either writes the
+    // answers down (a fresh plan) or answers from what was written down (a run being recovered),
+    // so the recovered plan makes the decisions the confirmed one did (GA review #65).
+    ServerInputs inputsSeen = replay.orElseGet(ServerInputs::new);
+    JrsAdapter adapter =
+        replay.isPresent()
+            ? inputsSeen.replaying()
+            : inputsSeen.recording(services.adapter().get());
     ServerIdentity identity = adapter.identity();
     List<String> sidecarWarnings = new ArrayList<>();
     Optional<Sidecar> sidecar = readSidecar(archive, sidecarWarnings);
@@ -591,7 +616,11 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
     if (options.pauseJobs()) {
       inputs.put("pauseJobs", "true");
     }
-    return new Plan(planId(IMPORT_OPERATION), steps, summary, PlanFingerprint.of(inputs));
+    Plan plan = new Plan(planId(IMPORT_OPERATION), steps, summary, PlanFingerprint.of(inputs));
+    if (replay.isEmpty()) {
+      recordedInputs.put(plan.planId(), inputsSeen.toJson());
+    }
+    return plan;
   }
 
   /**

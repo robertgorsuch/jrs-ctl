@@ -227,15 +227,22 @@ final class ImportCommand implements Callable<Integer> {
     try (Bootstrap boot = Bootstrap.open(global, Env.vars(), Clock.systemUTC())) {
       Services services = boot.services();
       Plan planned;
+      Optional<String> serverInputs;
       try {
-        planned = EximOps.open(services).planImport(options);
+        ExportImportOperations ops = EximOps.open(services);
+        planned = ops.planImport(options);
+        serverInputs = ops.recordedServerInputs(planned);
       } catch (RuntimeException e) {
         return ExitCodes.reportPlanningFailure(out, err, global.json(), e);
       }
       PlanExecutor executor = new PlanExecutor(services, global, out, err, Env.vars());
       return executor.execute(
           new PlanExecutor.Request(
-              planned, PlanRegistry.IMPORT, PlanRegistry.importArgs(options), plan, false));
+              planned,
+              PlanRegistry.IMPORT,
+              PlanRegistry.importArgs(options, serverInputs),
+              plan,
+              false));
     }
   }
 
