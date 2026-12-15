@@ -100,11 +100,11 @@ jobs:
           restore-keys: mvn-wrapper-${{ runner.os }}-
       - name: Format gate (fails in seconds, before the 7 to 14 minute build)
         shell: bash
-        run: ./mvnw -B -q spotless:check
+        run: bash scripts/ci-retry.sh ./mvnw -B -q spotless:check
       - name: Use the tag as the release version (tag builds only)
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
-        run: ./mvnw -B -q org.codehaus.mojo:versions-maven-plugin:2.22.0:set -DnewVersion="${GITHUB_REF_NAME#v}" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
+        run: bash scripts/ci-retry.sh ./mvnw -B -q org.codehaus.mojo:versions-maven-plugin:2.22.0:set -DnewVersion="${GITHUB_REF_NAME#v}" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
       - name: Build, unit tests, acceptance (all phases, needs-jrs/needs-docker excluded)
         shell: bash
         run: bash scripts/ci-retry.sh ./mvnw -B verify ${{ startsWith(github.ref, 'refs/tags/v') && '-Prelease' || '' }}
@@ -263,7 +263,7 @@ jobs:
       - name: Use the tag as the release version (tag builds only)
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
-        run: ./mvnw -B -q org.codehaus.mojo:versions-maven-plugin:2.22.0:set -DnewVersion="${GITHUB_REF_NAME#v}" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
+        run: bash scripts/ci-retry.sh ./mvnw -B -q org.codehaus.mojo:versions-maven-plugin:2.22.0:set -DnewVersion="${GITHUB_REF_NAME#v}" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
       - name: Build image, archive, checksum, SBOM (ADR-0003, ADR-0008)
         shell: bash
         run: bash scripts/ci-retry.sh ./mvnw -B -Pdist -DskipTests package ${{ startsWith(github.ref, 'refs/tags/v') && '-Prelease' || '' }}
@@ -416,7 +416,7 @@ jobs:
           restore-keys: mvn-wrapper-${{ runner.os }}-
       - name: Use the tag as the release version
         shell: bash
-        run: ./mvnw -B -q org.codehaus.mojo:versions-maven-plugin:2.22.0:set -DnewVersion="${GITHUB_REF_NAME#v}" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
+        run: bash scripts/ci-retry.sh ./mvnw -B -q org.codehaus.mojo:versions-maven-plugin:2.22.0:set -DnewVersion="${GITHUB_REF_NAME#v}" -DprocessAllModules=true -DgenerateBackupPoms=false -DupdateBuildOutputTimestamp=false
       - name: "Publish to GitHub Packages (release profile: never a SNAPSHOT)"
         # the repository this workflow runs in, not the one the tag's pom names (the pom may still
         # name a former repository, which GitHub Packages does not redirect)
