@@ -61,6 +61,13 @@ final class Migrations {
       try (Statement s = conn.createStatement()) {
         s.execute("BEGIN IMMEDIATE");
         try {
+          // Another process may have applied this script between the unlocked read above and
+          // the lock we now hold (two jrsctl commands opening a fresh home together): look again.
+          if (currentVersion(conn) >= version) {
+            s.execute("ROLLBACK");
+            current = version;
+            continue;
+          }
           for (String sql : statements) {
             s.execute(sql);
           }

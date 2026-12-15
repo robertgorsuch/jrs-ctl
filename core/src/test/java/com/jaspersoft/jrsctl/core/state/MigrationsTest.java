@@ -42,6 +42,51 @@ class MigrationsTest {
   }
 
   /**
+   * Two jrsctl commands opening one fresh home together both read version 0 before either took the
+   * write lock; the second then re-ran V001 and died with "table servers already exists". Applying
+   * from several connections at once must leave one schema and no failure.
+   */
+  @Test
+  void should_apply_once_when_several_connections_migrate_a_fresh_database_together()
+      throws Exception {
+    int workers = 8;
+    for (int round = 0; round < 40; round++) {
+      Path db = tmp.resolve("race-" + round + ".db");
+      var pool = java.util.concurrent.Executors.newFixedThreadPool(workers);
+      var start = new java.util.concurrent.CountDownLatch(workers);
+      try {
+        List<java.util.concurrent.Future<Void>> results = new java.util.ArrayList<>();
+        for (int i = 0; i < workers; i++) {
+          results.add(
+              pool.submit(
+                  () -> {
+                    try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db)) {
+                      try (Statement s = c.createStatement()) {
+                        s.execute("PRAGMA busy_timeout=30000");
+                      }
+                      start.countDown();
+                      start.await();
+                      Migrations.apply(c, CLOCK);
+                    }
+                    return null;
+                  }));
+        }
+        for (var f : results) {
+          f.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        }
+      } finally {
+        pool.shutdownNow();
+      }
+      try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db);
+          Statement s = c.createStatement();
+          ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM schema_version")) {
+        assertThat(rs.next()).isTrue();
+        assertThat(rs.getInt(1)).isEqualTo(Migrations.SCRIPTS.size());
+      }
+    }
+  }
+
+  /**
    * Review findings 1.14 and 1.15: rows written before V002 carry variable-width timestamps and no
    * path key. The migration rewrites the former at millisecond precision and fills the latter, so
    * an existing installation orders and matches correctly after the upgrade.
