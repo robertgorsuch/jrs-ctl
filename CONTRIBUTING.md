@@ -48,7 +48,7 @@ drives the packaged jar the way an operator would.
   - as root on Linux (a container, a build VM): root ignores permission bits, so the few tests
     that take a permission away and expect jrsctl to be refused skip themselves there
     (`PermissionBypass` in the core tests finds this out by reading a mode-000 file). CI's
-    `archive-as-root` job builds an unpacked `git archive` ZIP as root on every push. A normal
+    `archive-as-root` job builds an unpacked `git archive` ZIP as root on every push, tag and weekly run, and on every pull request except a docs-only one. A normal
     account is still the better choice: the tests that skip as root only run there.
 - `scripts\mvn.cmd verify` is the gate: compile with `-Werror` and Error Prone, unit tests,
   Spotless (google-java-format), then every acceptance phase against the shaded jar. It takes
