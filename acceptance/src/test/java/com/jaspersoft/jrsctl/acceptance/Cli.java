@@ -55,6 +55,29 @@ final class Cli {
       return process.isAlive();
     }
 
+    /**
+     * What the process says so far, for a failure message; reads the capture files without removing
+     * them and never throws.
+     */
+    String diagnostics() {
+      StringBuilder b = new StringBuilder();
+      b.append("jrsctl ").append(process.isAlive() ? "still running" : "exited ");
+      if (!process.isAlive()) {
+        b.append(process.exitValue());
+      }
+      for (Path p : List.of(out, err)) {
+        try {
+          b.append("\n--- ")
+              .append(p.getFileName())
+              .append(" ---\n")
+              .append(Files.readString(p, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+          b.append("\n--- ").append(p.getFileName()).append(" unreadable: ").append(e);
+        }
+      }
+      return b.toString();
+    }
+
     /** Waits for the process to exit (or forcibly ends it after {@code seconds}) and collects. */
     Result result(long seconds) throws IOException, InterruptedException {
       if (!process.waitFor(seconds, TimeUnit.SECONDS)) {

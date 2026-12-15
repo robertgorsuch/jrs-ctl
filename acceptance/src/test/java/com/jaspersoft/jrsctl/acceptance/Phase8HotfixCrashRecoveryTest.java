@@ -229,6 +229,15 @@ class Phase8HotfixCrashRecoveryTest {
 
   /** Waits until the postcheck's request reached the stub and the journal says RUNNING; kills. */
   private static String crashMidPostchecks(Fixture f, Cli.Running running) throws Exception {
+    try {
+      return waitAndKill(f, running);
+    } catch (AssertionError e) {
+      // A bare "timed out" told nothing about why (CI, Windows): show what jrsctl printed.
+      throw new AssertionError(e.getMessage() + "\n" + running.diagnostics(), e);
+    }
+  }
+
+  private static String waitAndKill(Fixture f, Cli.Running running) throws Exception {
     waitUntil(
         "a pending run in " + f.home,
         STEP_TIMEOUT,
