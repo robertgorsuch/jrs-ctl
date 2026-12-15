@@ -56,7 +56,7 @@ Review `config-redacted.yaml` for host names and paths you consider sensitive be
   they have different jobs (ADR-0073). The **release key** (`jaspersoft-publisher`, Ed25519
   fingerprint `245731f29b662027`) signs release archives, checksums and the SBOM; a `.sig` that does not
   verify against it did not come from the release job. jrsctl never trusts it for hotfix bundles, and
-  `keys list` does not show it. The **hotfix key** (`jaspersoft-hotfix`) is the only built-in signer of
+  `keys list` does not show it. The **hotfix key** (`jaspersoft-hotfix`, fingerprint `3aa2cbc21df2fb2d`) is the only built-in signer of
   hotfix bundles, cannot be deleted (it can be revoked, below), and `keys list` prints it with its
   fingerprint. Its private half is never in CI.
 - Revoking the hotfix key (ADR-0068, ADR-0073, #414): `jrsctl keys remove jaspersoft-hotfix --revoke`
