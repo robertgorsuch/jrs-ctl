@@ -83,7 +83,7 @@ public final class InitOperation {
   }
 
   InitOperation(Services services, Supplier<Optional<String>> tomcatOwner) {
-    this(services, tomcatOwner, LinuxInit::detect);
+    this(services, tomcatOwner, services.hostInit());
   }
 
   InitOperation(

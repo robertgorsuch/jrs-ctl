@@ -89,7 +89,8 @@ final class EximFixture implements AutoCloseable {
             base.stateStore(),
             adapter,
             base.clock(),
-            false);
+            false,
+            base.hostInit());
     Polling polling =
         new Polling(
             Duration.ZERO,

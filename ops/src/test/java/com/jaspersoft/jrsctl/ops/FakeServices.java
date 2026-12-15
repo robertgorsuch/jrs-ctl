@@ -4,6 +4,7 @@ import com.jaspersoft.jrsctl.core.JrsctlHome;
 import com.jaspersoft.jrsctl.core.compat.CompatMatrix;
 import com.jaspersoft.jrsctl.core.config.Config;
 import com.jaspersoft.jrsctl.core.config.ConfigLoader;
+import com.jaspersoft.jrsctl.core.platform.LinuxInit;
 import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.redact.Redactor;
 import com.jaspersoft.jrsctl.core.secrets.EncryptedSecretStore;
@@ -23,6 +24,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -98,7 +100,12 @@ public final class FakeServices implements AutoCloseable {
         store,
         adapterSupplier,
         clock,
-        interactive);
+        interactive,
+        // the host's real init system would make these tests depend on the machine (a CI runner
+        // whose process 1 is not systemd failed about a hundred of them)
+        () ->
+            new LinuxInit.Detected(
+                LinuxInit.Kind.SYSTEMD, Optional.of("systemd"), "systemd is process 1"));
   }
 
   public StateStore stateStore() {
