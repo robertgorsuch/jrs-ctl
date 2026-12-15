@@ -63,11 +63,15 @@ class KeyRingTest {
     }
   }
 
+  /** The shipped hotfix key: the offline hotfix signer's public half, not the release key. */
   @Test
-  void should_trust_no_bundled_key_while_the_hotfix_resource_is_a_placeholder() {
-    // The shipped resource is a comment until the maintainer supplies the key; the release job
-    // refuses a tag in that state (ADR-0073).
-    assertThat(new KeyRing(new JrsctlHome(tmp)).list()).isEmpty();
+  void should_trust_the_shipped_hotfix_key_in_a_fresh_home() {
+    var keys = new KeyRing(new JrsctlHome(tmp)).list();
+
+    assertThat(keys).extracting(KeyRing.TrustedKey::name).containsExactly(KeyRing.HOTFIX);
+    assertThat(keys.get(0).fingerprint())
+        .isEqualTo("3aa2cbc21df2fb2d")
+        .isNotEqualTo("245731f29b662027");
   }
 
   @Test
@@ -83,7 +87,7 @@ class KeyRingTest {
 
   @Test
   void should_ignore_a_customer_file_that_carries_a_bundled_name() throws Exception {
-    KeyRing ring = new KeyRing(new JrsctlHome(tmp));
+    KeyRing ring = new KeyRing(new JrsctlHome(tmp), Optional.empty());
     Path dir = new JrsctlHome(tmp).trustedKeys();
     java.nio.file.Files.createDirectories(dir);
     java.nio.file.Files.writeString(
