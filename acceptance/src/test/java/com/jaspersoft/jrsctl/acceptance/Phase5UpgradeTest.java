@@ -506,10 +506,16 @@ class Phase5UpgradeTest {
       targetVersion = "8.3.0";
       return jdk11.get();
     }
-    Assumptions.abort(
+    String missing =
         "no JDK 11 found for the vendor Java check: the installed 8.2.0's tools need one, as the"
             + " vendor JDK or (beside a JDK 17) as vendor.sourceJavaHome; install one, or set"
-            + " JRSCTL_VENDOR_JDK or JAVA_HOME_11_X64 to it");
+            + " JRSCTL_VENDOR_JDK or JAVA_HOME_11_X64 to it";
+    // GA review #252: on a developer machine the phase is skipped, but CI installs a JDK 11 and
+    // a runner image that drops it must turn the build red, not leave Phase 5 passing unrun.
+    if (System.getenv("CI") != null) {
+      throw new AssertionError(missing + " (CI must not skip Phase 5)");
+    }
+    Assumptions.abort(missing);
     throw new IllegalStateException("unreachable");
   }
 
