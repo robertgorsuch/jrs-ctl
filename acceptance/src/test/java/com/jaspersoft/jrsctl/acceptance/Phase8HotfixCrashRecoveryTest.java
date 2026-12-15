@@ -232,8 +232,15 @@ class Phase8HotfixCrashRecoveryTest {
     try {
       return waitAndKill(f, running);
     } catch (AssertionError e) {
-      // A bare "timed out" told nothing about why (CI, Windows): show what jrsctl printed.
-      throw new AssertionError(e.getMessage() + "\n" + running.diagnostics(), e);
+      // A bare "timed out" told nothing about why (CI, Windows): show what jrsctl printed, and
+      // the last polling command that failed (the polls used to swallow their own failures).
+      throw new AssertionError(
+          e.getMessage()
+              + "\nlast failed poll: "
+              + f.lastPollFailure
+              + "\n"
+              + running.diagnostics(),
+          e);
     }
   }
 
@@ -299,6 +306,9 @@ class Phase8HotfixCrashRecoveryTest {
   private static final class Fixture {
     final Path home;
     final Path tomcat;
+
+    /** The last `runs list` / `runs show` poll that exited non-zero; a timeout reports it. */
+    volatile String lastPollFailure = "none";
 
     Fixture() throws Exception {
       Path dir = Files.createDirectories(tmp.resolve("scenario-" + next()));
@@ -385,7 +395,9 @@ class Phase8HotfixCrashRecoveryTest {
     List<String> pendingRuns() throws Exception {
       Cli.Result list = jrsctl("runs", "list", "--json");
       List<String> ids = new ArrayList<>();
-      if (list.exitCode() == 0) {
+      if (list.exitCode() != 0) {
+        notePollFailure("runs list", list);
+      } else {
         for (JsonNode row : JSON.readTree(list.stdout())) {
           if (row.path("pending").asBoolean(false)) {
             ids.add(row.get("runId").asText());
@@ -410,8 +422,15 @@ class Phase8HotfixCrashRecoveryTest {
       List<JsonNode> rows = new ArrayList<>();
       if (show.exitCode() == 0) {
         JSON.readTree(show.stdout()).path("transitions").forEach(rows::add);
+      } else {
+        notePollFailure("runs show " + runId, show);
       }
       return rows;
+    }
+
+    private void notePollFailure(String what, Cli.Result result) {
+      lastPollFailure =
+          what + " exited " + result.exitCode() + ": " + result.stdout() + result.stderr();
     }
 
     /** Journal step ids carry a phase prefix; match on the step's own name. */
