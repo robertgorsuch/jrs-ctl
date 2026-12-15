@@ -56,7 +56,7 @@ The image also ships `bin/jrsctl.ps1`. Measured on Windows 11 against the publis
 
 ## Consequences
 
-- Operators unpack one archive and run `bin\jrsctl.cmd` / `bin/jrsctl`; nothing else to install, no `JAVA_HOME`, no PATH changes. `JRSCTL_JAVA_OPTS` is the only knob into the bundled JVM.
+- Operators unpack one archive and run `bin\jrsctl.cmd` / `bin/jrsctl`; nothing else to install, no `JAVA_HOME`, no PATH changes. `JRSCTL_JAVA_OPTS` is the only knob into the bundled JVM: the launchers clear `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` and `JDK_JAVA_OPTIONS` (and `CDPATH` on Linux) so a host's own JVM settings do not reach it (GA review #295, #262).
 - The image is verifiable offline in three layers: archive checksum (`.sha256`), per-file manifest (`MANIFEST.sha256`, later `selfcheck`), and signatures on release artifacts.
 - The module list is derived at build time, so a new dependency that needs another JDK module is picked up by jdeps automatically; exclusions are explicit and must be re-justified with a smoke run.
 - Absent `jdk.localedata`, non-English locale formatting falls back to the root locale; revisit if a customer needs localized number/date output.

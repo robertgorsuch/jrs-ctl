@@ -237,6 +237,44 @@ class Phase7DistributionTest {
   }
 
   /**
+   * GA review #295, #262, ADR-0008: {@code JRSCTL_JAVA_OPTS} is the only way into the bundled JVM.
+   * An option the host exports for its own JVMs (here one this JVM rejects outright, so honouring
+   * it would fail the launch) must not reach it, and neither may a {@code CDPATH}.
+   */
+  @Test
+  void launcher_ignores_the_hosts_jvm_option_variables_and_cdpath(@TempDir Path tmp)
+      throws Exception {
+    assumeImageBuilt();
+    Map<String, String> hostile = new LinkedHashMap<>();
+    hostile.put("JAVA_TOOL_OPTIONS", "-XX:+NoSuchJrsctlFlag");
+    hostile.put("_JAVA_OPTIONS", "-XX:+NoSuchJrsctlFlag");
+    hostile.put("JDK_JAVA_OPTIONS", "-XX:+NoSuchJrsctlFlag");
+    hostile.put("CDPATH", tmp.toString() + java.io.File.pathSeparator + "/");
+
+    Launch r = launch(image, tmp, hostile, "--version");
+
+    assertThat(r.exit()).as("--version\n%s\n%s", r.stdout(), r.stderr()).isZero();
+    assertThat(r.stdout()).contains("jrsctl " + VERSION);
+    assertThat(r.stderr()).doesNotContain("Picked up").doesNotContain("NoSuchJrsctlFlag");
+  }
+
+  /** A Linux launcher copied away from its install says so and exits 2, not the shell's 3. */
+  @Test
+  void launcher_without_its_runtime_exits_2_with_a_message(@TempDir Path tmp) throws Exception {
+    assumeImageBuilt();
+    Assumptions.assumeFalse(WINDOWS, "the batch and PowerShell launchers have their own tests");
+    Path bin = Files.createDirectories(tmp.resolve("lonely").resolve("bin"));
+    Path lonely = Files.copy(image.resolve("bin/jrsctl"), bin.resolve("jrsctl"));
+    assertThat(lonely.toFile().setExecutable(true)).isTrue();
+
+    Launch r = run(List.of(lonely.toString()), tmp.resolve("home"));
+
+    assertThat(r.exit()).as("stdout=%s stderr=%s", r.stdout(), r.stderr()).isEqualTo(2);
+    assertThat(r.stderr()).contains("jrsctl").contains("missing");
+    assertThat(r.stdout()).isEmpty();
+  }
+
+  /**
    * GA review #250: the launchers were only ever checked for exit 0. A launcher that swallowed
    * jrsctl's exit code would report success for a failed rollback, so a usage error (1) and an
    * unknown run (2, a precheck) must come through unchanged.
@@ -300,6 +338,11 @@ class Phase7DistributionTest {
 
   /** Runs the launcher of {@code root} with a scrubbed environment and {@code home} as home. */
   private static Launch launch(Path root, Path home, String... args) throws Exception {
+    return launch(root, home, Map.of(), args);
+  }
+
+  private static Launch launch(Path root, Path home, Map<String, String> extraEnv, String... args)
+      throws Exception {
     Files.createDirectories(home);
     List<String> cmd = new ArrayList<>();
     if (WINDOWS) {
@@ -310,10 +353,15 @@ class Phase7DistributionTest {
       cmd.add(root.resolve("bin/jrsctl").toString());
     }
     cmd.addAll(List.of(args));
-    return run(cmd, home);
+    return run(cmd, home, extraEnv);
   }
 
   private static Launch run(List<String> cmd, Path home) throws Exception {
+    return run(cmd, home, Map.of());
+  }
+
+  private static Launch run(List<String> cmd, Path home, Map<String, String> extraEnv)
+      throws Exception {
     ProcessBuilder pb = new ProcessBuilder(cmd);
     if (home != null) {
       Map<String, String> env = pb.environment();
@@ -335,6 +383,7 @@ class Phase7DistributionTest {
         env.put("PATH", "/usr/bin:/bin");
         env.put("HOME", home.toString());
       }
+      env.putAll(extraEnv);
     }
     Path out = Files.createTempFile("jrsctl-dist-out", ".txt");
     Path err = Files.createTempFile("jrsctl-dist-err", ".txt");
