@@ -76,9 +76,15 @@ jobs:
         os: ${{ fromJSON(needs.changes.outputs.build_os) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # GA review #252: Phase5UpgradeTest aborts (skips) when it finds no JDK 17 or 11 for the
-      # vendor scripts; the runner image may drop one. Installed first so the JDK 21 setup below
-      # is the one that sets JAVA_HOME.
+      # GA review #252: Phase5UpgradeTest needs a JDK 11 and a JDK 17 for the vendor scripts (the
+      # installed 8.2.0's tools run on 11, the 9.0.0 target on 17). setup-java exports each as
+      # JAVA_HOME_<n>_X64, which the test finds; it fails the build under CI when it finds no 11,
+      # so a runner image that drops one cannot leave the phase unrun. Both are installed first so
+      # the JDK 21 setup below is the one that sets JAVA_HOME.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "11"
       - id: vendor-jdk
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
