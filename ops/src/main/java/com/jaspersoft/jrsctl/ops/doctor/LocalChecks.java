@@ -417,7 +417,7 @@ final class LocalChecks {
     if (Platforms.hostIsWindows()) {
       return ReportItem.pass(SERVICE_MANAGER, "Windows service control manager");
     }
-    return serviceManagerItem(s.config().service().kind(), LinuxInit.detect());
+    return serviceManagerItem(s.config().service().kind(), s.hostInit().get());
   }
 
   static ReportItem serviceManagerItem(Optional<ServiceConfig.Kind> kind, LinuxInit.Detected init) {
