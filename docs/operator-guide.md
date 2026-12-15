@@ -26,7 +26,7 @@ jrsctl ships as one portable archive per platform (ADR-0003, ADR-0008): `jrsctl-
 1. **Verify the download** against the sidecar before unpacking:
    - Windows: `certutil -hashfile jrsctl-<version>-windows-x64.zip SHA256` and compare with the first field of `jrsctl-<version>-windows-x64.zip.sha256`, or in PowerShell `(Get-FileHash jrsctl-<version>-windows-x64.zip).Hash`.
    - Linux: `sha256sum -c jrsctl-<version>-linux-x64.tar.gz.sha256`.
-   - Releases also carry `<file>.sig`: a Base64 Ed25519 signature by the Jaspersoft publisher key (the key bundled with the tool and shown by `jrsctl keys list`), verifiable with the JDK's `Ed25519` provider or any Ed25519 tool.
+   - Releases also carry `<file>.sig`: a Base64 Ed25519 signature by the Jaspersoft release key (fingerprint `245731f29b662027`, published in `SECURITY.md`), verifiable with the JDK's `Ed25519` provider or any Ed25519 tool.
 2. **Unpack anywhere** the operating user may read, on the JasperReports Server host (jrsctl does not run remotely):
    - Windows: right-click → Extract All, or `tar -xf jrsctl-<version>-windows-x64.zip` (Windows 10+ ships `tar`). For example into `C:\Jaspersoft\jrsctl-<version>\`.
    - Linux: `tar -xzf jrsctl-<version>-linux-x64.tar.gz -C /opt`. The launcher and the runtime binaries come out executable; no `chmod` is needed.
@@ -782,7 +782,7 @@ Removes the redirect `home set` wrote, so the home it was written in is used aga
 
 ### `jrsctl keys list [--json]`
 
-The trusted key ring for bundle signatures (`keys/trusted/`): name, fingerprint (first 16 hex of the key's SHA-256) and origin. The Jaspersoft publisher key is bundled with the tool, listed as such, and cannot be replaced or removed.
+The trusted key ring for bundle signatures (`keys/trusted/`): name, fingerprint (first 16 hex of the key's SHA-256) and origin. The Jaspersoft hotfix key (`jaspersoft-hotfix`) is bundled with the tool, listed as such, and cannot be replaced or removed; `keys remove jaspersoft-hotfix --revoke` stops this installation trusting it. The release key is not listed: it is never trusted for bundles.
 
 - **Mutates:** nothing; read-only.
 - **Rollback:** not applicable.
@@ -795,7 +795,7 @@ Trusts a public key for bundle signatures: the file holds one base64 line (X.509
 
 - **Mutates:** `keys/trusted/<name>.pub` in the jrsctl home.
 - **Rollback:** `keys remove <name>`.
-- **Exit codes:** 0; **2** when the file is not an Ed25519 public key, the name is already in use, or the name is the bundled publisher key.
+- **Exit codes:** 0; **2** when the file is not an Ed25519 public key, the name is already in use, or the name is a bundled key (`jaspersoft-hotfix`, `jaspersoft-publisher`).
 - **Flags:** `<name>` — the key name, e.g. `customer`; `<publicKeyFile>` — the file with the key.
 
 ### `jrsctl keys remove <name>`
@@ -804,7 +804,7 @@ Stops trusting a customer key: deletes `keys/trusted/<name>.pub`. Bundles signed
 
 - **Mutates:** `keys/trusted/<name>.pub` in the jrsctl home.
 - **Rollback:** `keys add <name> <publicKeyFile>` with the saved public key.
-- **Exit codes:** 0; **2** when the name is unknown or is the bundled publisher key.
+- **Exit codes:** 0; **2** when the name is unknown or is a bundled key without `--revoke`.
 - **Flags:** `<name>` — the key name.
 
 ### `jrsctl keys generate <name> --private-out <file>`

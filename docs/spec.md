@@ -668,7 +668,7 @@ Each report job's state recorded on one server and restored on another, for a mo
 
 ### 11.1 Bundle signing
 
-- Ed25519 detached signatures using the JDK's built-in provider (no BouncyCastle). Customer key ring in `keys/trusted/`. Jaspersoft publisher key bundled and pinned; customers may add their own for internal hotfixes.
+- Ed25519 detached signatures using the JDK's built-in provider (no BouncyCastle). Customer key ring in `keys/trusted/`. Jaspersoft hotfix key bundled and pinned (the release key signs archives only and is never trusted for bundles, ADR-0073); customers may add their own for internal hotfixes.
 - `jrsctl keys list|add|remove|generate`.
 - Publisher-key signing of release bundles and of the jrsctl distribution executes only in CI (rule 11).
 
@@ -859,7 +859,7 @@ Open questions for PM/engineering (record answers as ADRs):
 - Q1: Minimum JRS version to support in v1 (spec assumes 7.1).
 - Q2: Whether JBoss/WildFly or WebSphere deployments must be supported in v1 (spec assumes Tomcat only; abstraction allows extension). Resolved by ADR-0043: Apache Tomcat only, and not from inside a container; `init` refuses both with exit 6 and `doctor`'s `deployment` item fails on them (#118).
 - Q3: Whether the console should support multiple registered servers in v1 (spec assumes one server per `JRSCTL_HOME`). Resolved by ADR-0038: no console.
-- Q4: Publisher key custody and rotation process.
+- Q4: Publisher key custody and rotation process. Answered by ADR-0073: separate release and hotfix keys; the release key lives only in the protected `release` environment; the hotfix key is held offline; rotation and revocation are in `docs/security.md`.
 - Q5: Whether `js-ant` accepts a `default_master.properties` path outside the buildomatic directory. Until answered, §7.4 writes into the invoked buildomatic directory with snapshot/restore.
 - Q6: Which JRS CE container image the `needs-jrs` suite uses (a `js-docker` build pushed to the private registry is the working assumption).
 

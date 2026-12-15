@@ -127,21 +127,22 @@ class KeysCommandTest {
   }
 
   @Test
-  void should_revoke_and_restore_the_publisher_key_when_asked_to() {
+  void should_revoke_and_restore_the_hotfix_key_when_asked_to() {
     InitCommandTest.Run revoked =
         InitCommandTest.run(
-            "keys", "remove", KeyRing.PUBLISHER, "--revoke", "--home", home.toString());
-    InitCommandTest.Run listed = InitCommandTest.run("keys", "list", "--home", home.toString());
-
+            "keys", "remove", KeyRing.HOTFIX, "--revoke", "--home", home.toString());
     assertThat(revoked.code()).isEqualTo(ExitCodes.SUCCESS);
-    assertThat(listed.out()).doesNotContain(KeyRing.PUBLISHER);
+    assertThat(
+            InitCommandTest.run(
+                    "keys", "remove", KeyRing.HOTFIX, "--revoke", "--home", home.toString())
+                .code())
+        .as("already revoked")
+        .isEqualTo(ExitCodes.PRECHECK_FAILED);
 
     InitCommandTest.Run restored =
         InitCommandTest.run(
-            "keys", "remove", KeyRing.PUBLISHER, "--restore", "--home", home.toString());
+            "keys", "remove", KeyRing.HOTFIX, "--restore", "--home", home.toString());
     assertThat(restored.code()).isEqualTo(ExitCodes.SUCCESS);
-    assertThat(InitCommandTest.run("keys", "list", "--home", home.toString()).out())
-        .contains(KeyRing.PUBLISHER);
   }
 
   @Test
@@ -153,11 +154,22 @@ class KeysCommandTest {
   }
 
   @Test
-  void should_exit_1_when_publisher_key_is_targeted() {
+  void should_exit_1_when_a_bundled_key_is_removed_without_revoke() {
+    for (String bundled : new String[] {KeyRing.HOTFIX, KeyRing.PUBLISHER}) {
+      InitCommandTest.Run run =
+          InitCommandTest.run("keys", "remove", bundled, "--home", home.toString());
+
+      assertThat(run.code()).isEqualTo(ExitCodes.USAGE);
+      assertThat(run.err()).contains("bundled");
+    }
+  }
+
+  @Test
+  void should_exit_1_when_the_release_key_is_revoked() {
     InitCommandTest.Run run =
-        InitCommandTest.run("keys", "remove", KeyRing.PUBLISHER, "--home", home.toString());
+        InitCommandTest.run(
+            "keys", "remove", KeyRing.PUBLISHER, "--revoke", "--home", home.toString());
 
     assertThat(run.code()).isEqualTo(ExitCodes.USAGE);
-    assertThat(run.err()).contains("publisher");
   }
 }

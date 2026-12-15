@@ -177,13 +177,13 @@ final class KeysCommand implements Runnable {
     @Option(
         names = "--revoke",
         description =
-            "Stop trusting the bundled jaspersoft-publisher key on this installation (it cannot"
+            "Stop trusting the bundled jaspersoft-hotfix key on this installation (it cannot"
                 + " be deleted); hotfix and bundle verification then accept only your own keys.")
     boolean revoke;
 
     @Option(
         names = "--restore",
-        description = "Trust the bundled jaspersoft-publisher key again after a --revoke.")
+        description = "Trust the bundled jaspersoft-hotfix key again after a --revoke.")
     boolean restore;
 
     @Override
@@ -195,18 +195,18 @@ final class KeysCommand implements Runnable {
         boolean removed;
         try {
           KeyRing ring = new KeyRing(services.home());
-          if ((revoke || restore) && (revoke == restore || !KeyRing.PUBLISHER.equals(name))) {
+          if ((revoke || restore) && (revoke == restore || !KeyRing.HOTFIX.equals(name))) {
             return ExitCodes.fail(
                 out,
                 err,
                 global.json(),
                 ExitCodes.USAGE,
-                "--revoke or --restore (one of them) applies only to " + KeyRing.PUBLISHER);
+                "--revoke or --restore (one of them) applies only to " + KeyRing.HOTFIX);
           }
           if (revoke) {
-            removed = ring.revokePublisher();
+            removed = ring.revokeHotfix();
           } else if (restore) {
-            removed = ring.restorePublisher();
+            removed = ring.restoreHotfix();
           } else {
             removed = ring.remove(name);
           }

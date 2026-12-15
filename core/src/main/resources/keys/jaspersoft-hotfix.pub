@@ -1,0 +1,3 @@
+# PLACEHOLDER (ADR-0073, issue #414). Replace this file with the base64 public half of the
+# Jaspersoft hotfix signing key (one line, no comment). While it is a placeholder no bundle
+# verifies as Jaspersoft's, and the release job refuses a tag.

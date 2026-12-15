@@ -1,5 +1,10 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-14 (release and hotfix signing keys are separate; ADR-0073, GA review #414)
+
+- §11.1: two bundled keys. `jaspersoft-hotfix` is the only built-in signer of hotfix bundles and can be revoked per installation (`keys remove jaspersoft-hotfix --revoke`). `jaspersoft-publisher` signs release archives only and is not in the trusted key ring. Customer keys may not use either name.
+- §19 Q4 answered: custody, rotation and revocation are in `docs/security.md`.
+
 ## Draft 1.2 amendment — 2026-12-14 (an interrupted import is recovered without the server; ADR-0072, GA review #65)
 
 - §6.6: `import` stores in the run's arguments what the server answered while the plan was made (`serverInputs`: identity, capabilities, which URIs exist). `runs recover` plans the import from that recording and does not contact the server, which is usually down after the crash. Runs stored without it plan against the live server as before.

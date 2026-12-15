@@ -1,6 +1,6 @@
 # ADR-0068: the bundled publisher key can be revoked per installation; release and hotfix keys should be separate
 
-Status: accepted for the revocation, proposed for the key split · Date: 2026-12-13 · Spec: §19 Q4 · GA review group 31 (#414)
+Status: accepted for the revocation; the key split is accepted in ADR-0073, which renames the revocable key to `jaspersoft-hotfix` · Date: 2026-12-13 · Spec: §19 Q4 · GA review group 31 (#414)
 
 ## Context
 

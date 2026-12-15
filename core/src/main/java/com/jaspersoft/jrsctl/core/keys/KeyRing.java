@@ -15,16 +15,22 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
- * Trusted public keys for bundle verification (spec §11.1): the bundled Jaspersoft publisher key
- * plus customer keys under {@code $JRSCTL_HOME/keys/trusted/<name>.pub}. Invariants: the publisher
- * key cannot be removed; a key file is one base64 line; verification reports which key matched so
- * the plan can show it.
+ * Trusted public keys for bundle verification (spec §11.1): the bundled Jaspersoft hotfix key plus
+ * customer keys under {@code $JRSCTL_HOME/keys/trusted/<name>.pub}. Invariants: the hotfix key
+ * cannot be removed or replaced, only revoked per installation; the release key ({@link
+ * #PUBLISHER}) signs release archives and is never trusted for bundles (ADR-0073); a key file is
+ * one base64 line; verification reports which key matched so the plan can show it.
  */
 public final class KeyRing {
 
+  /** The release key: signs release archives, checksums and the SBOM; never trusted for bundles. */
   public static final String PUBLISHER = "jaspersoft-publisher";
-  private static final String PUBLISHER_REVOKED = PUBLISHER + ".revoked";
-  private static final String PUBLISHER_RESOURCE = "/keys/jaspersoft-publisher.pub";
+
+  /** The bundled hotfix key: the only built-in signer of hotfix bundles (ADR-0073). */
+  public static final String HOTFIX = "jaspersoft-hotfix";
+
+  private static final String HOTFIX_REVOKED = HOTFIX + ".revoked";
+  private static final String HOTFIX_RESOURCE = "/keys/jaspersoft-hotfix.pub";
 
   /** A trusted key with its origin. */
   public record TrustedKey(String name, PublicKey key, boolean bundled) {
@@ -34,15 +40,22 @@ public final class KeyRing {
   }
 
   private final Path dir;
+  private final Optional<PublicKey> bundledHotfix;
 
   public KeyRing(JrsctlHome home) {
+    this(home, bundledHotfixKey());
+  }
+
+  /** Test seam: the bundled hotfix key is given instead of read from the jar. */
+  KeyRing(JrsctlHome home, Optional<PublicKey> bundledHotfix) {
     this.dir = home.trustedKeys();
+    this.bundledHotfix = bundledHotfix;
   }
 
   public List<TrustedKey> list() {
     List<TrustedKey> keys = new ArrayList<>();
-    if (!publisherRevoked()) {
-      publisherKey().ifPresent(keys::add);
+    if (!hotfixRevoked()) {
+      bundledHotfix.map(k -> new TrustedKey(HOTFIX, k, true)).ifPresent(keys::add);
     }
     if (Files.isDirectory(dir)) {
       try (Stream<Path> files = Files.list(dir)) {
@@ -52,7 +65,7 @@ public final class KeyRing {
             .forEach(
                 p -> {
                   String name = p.getFileName().toString().replaceFirst("\\.pub$", "");
-                  if (!name.equals(PUBLISHER)) {
+                  if (!isReserved(name)) {
                     keys.add(new TrustedKey(name, read(p), false));
                   }
                 });
@@ -69,8 +82,9 @@ public final class KeyRing {
 
   public TrustedKey add(String name, PublicKey key) {
     requireValidName(name);
-    if (name.equals(PUBLISHER)) {
-      throw new IllegalArgumentException("the publisher key is bundled and cannot be replaced");
+    if (isReserved(name)) {
+      throw new IllegalArgumentException(
+          "the key name " + name + " is reserved for a bundled key and cannot be replaced");
     }
     try {
       Files.createDirectories(dir);
@@ -85,9 +99,14 @@ public final class KeyRing {
     // The same name rule add() applies: a relative path would otherwise reach any *.pub under
     // the home (assessment item S5).
     requireValidName(name);
-    if (name.equals(PUBLISHER)) {
+    if (isReserved(name)) {
       throw new IllegalArgumentException(
-          "the publisher key is bundled and cannot be removed; revoke it with revokePublisher()");
+          "the key "
+              + name
+              + " is bundled and cannot be removed; revoke the hotfix key with"
+              + " `keys remove "
+              + HOTFIX
+              + " --revoke`");
     }
     try {
       return Files.deleteIfExists(dir.resolve(name + ".pub"));
@@ -96,35 +115,35 @@ public final class KeyRing {
     }
   }
 
-  /** True when this installation has stopped trusting the bundled publisher key (issue #414). */
-  public boolean publisherRevoked() {
-    return Files.exists(dir.resolve(PUBLISHER_REVOKED));
+  /** True when this installation has stopped trusting the bundled hotfix key (issue #414). */
+  public boolean hotfixRevoked() {
+    return Files.exists(dir.resolve(HOTFIX_REVOKED));
   }
 
   /**
-   * Stops trusting the bundled publisher key on this installation, by a marker file beside the
+   * Stops trusting the bundled hotfix key on this installation, by a marker file beside the
    * customer keys; {@link #list()} and {@link #verify} then ignore it. Returns false when it was
    * already revoked.
    */
-  public boolean revokePublisher() {
-    if (publisherRevoked()) {
+  public boolean revokeHotfix() {
+    if (hotfixRevoked()) {
       return false;
     }
     try {
       Files.createDirectories(dir);
-      Files.writeString(dir.resolve(PUBLISHER_REVOKED), "revoked\n");
+      Files.writeString(dir.resolve(HOTFIX_REVOKED), "revoked\n");
       return true;
     } catch (IOException e) {
-      throw new UncheckedIOException("cannot revoke the publisher key", e);
+      throw new UncheckedIOException("cannot revoke the hotfix key", e);
     }
   }
 
-  /** Trusts the bundled publisher key again; returns false when it was not revoked. */
-  public boolean restorePublisher() {
+  /** Trusts the bundled hotfix key again; returns false when it was not revoked. */
+  public boolean restoreHotfix() {
     try {
-      return Files.deleteIfExists(dir.resolve(PUBLISHER_REVOKED));
+      return Files.deleteIfExists(dir.resolve(HOTFIX_REVOKED));
     } catch (IOException e) {
-      throw new UncheckedIOException("cannot restore the publisher key", e);
+      throw new UncheckedIOException("cannot restore the hotfix key", e);
     }
   }
 
@@ -133,16 +152,27 @@ public final class KeyRing {
     return list().stream().filter(k -> Ed25519.verify(k.key(), data, signature)).findFirst();
   }
 
-  private static Optional<TrustedKey> publisherKey() {
-    try (InputStream in = KeyRing.class.getResourceAsStream(PUBLISHER_RESOURCE)) {
+  private static boolean isReserved(String name) {
+    return name.equals(PUBLISHER) || name.equals(HOTFIX);
+  }
+
+  /**
+   * The bundled hotfix key, or empty while the resource is still the placeholder comment: then no
+   * Jaspersoft bundle verifies, which fails safe. The release job refuses a tag in that state.
+   */
+  private static Optional<PublicKey> bundledHotfixKey() {
+    try (InputStream in = KeyRing.class.getResourceAsStream(HOTFIX_RESOURCE)) {
       if (in == null) {
         return Optional.empty();
       }
-      String text = new String(in.readAllBytes(), StandardCharsets.US_ASCII).strip();
-      if (text.isEmpty() || text.startsWith("#")) {
-        return Optional.empty();
-      }
-      return Optional.of(new TrustedKey(PUBLISHER, Ed25519.decodePublic(text), true));
+      String text =
+          new String(in.readAllBytes(), StandardCharsets.US_ASCII)
+              .lines()
+              .map(String::strip)
+              .filter(l -> !l.isEmpty() && !l.startsWith("#"))
+              .findFirst()
+              .orElse("");
+      return text.isEmpty() ? Optional.empty() : Optional.of(Ed25519.decodePublic(text));
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
