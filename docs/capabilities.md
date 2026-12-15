@@ -38,7 +38,7 @@ Source: `docs/spec.md` Draft 1.2 (2026-09-24).
 
 ### Secrets and keys
 - Credentials resolved from environment variables, permission-checked files, or an AES-GCM encrypted store with an operator passphrase. Non-interactive unlock for scheduled runs.
-- Trusted key ring for hotfix signatures with the Jaspersoft publisher key pinned and customer keys addable.
+- Trusted key ring for hotfix signatures with the Jaspersoft hotfix key pinned and customer keys addable.
 
 ## Safety model shared by every operation
 - Plan then apply: every mutating command produces a plan of steps, shows files, resources, restarts, backups and rollback points, and runs only after confirmation.

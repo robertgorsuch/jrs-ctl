@@ -52,17 +52,28 @@ Review `config-redacted.yaml` for host names and paths you consider sensitive be
   every other file, so the signature transitively covers the whole bundle and any unlisted file
   fails verification.
 - The trusted key ring is `$JRSCTL_HOME/keys/trusted/<name>.pub`, managed with `jrsctl keys
-  add|remove|generate`; every change is audited. The Jaspersoft publisher key is a resource in the
-  jar, cannot be deleted (it can be revoked, below), and is what `.sig` files on release archives are checked against. Its
-  Ed25519 fingerprint is `245731f29b662027` (`jrsctl keys list` prints it); a release archive whose
-  `.sig` does not verify against it did not come from the release job.
-- Revoking the publisher key (ADR-0068, #414): `jrsctl keys remove jaspersoft-publisher --revoke`
+  add|remove|generate`; every change is audited. Two Jaspersoft keys are bundled as resources in the jar and
+  they have different jobs (ADR-0073). The **release key** (`jaspersoft-publisher`, Ed25519
+  fingerprint `245731f29b662027`) signs release archives, checksums and the SBOM; a `.sig` that does not
+  verify against it did not come from the release job. jrsctl never trusts it for hotfix bundles, and
+  `keys list` does not show it. The **hotfix key** (`jaspersoft-hotfix`) is the only built-in signer of
+  hotfix bundles, cannot be deleted (it can be revoked, below), and `keys list` prints it with its
+  fingerprint. Its private half is never in CI.
+- Revoking the hotfix key (ADR-0068, ADR-0073, #414): `jrsctl keys remove jaspersoft-hotfix --revoke`
   makes this installation stop trusting it for hotfix and bundle verification, and
-  `--restore` trusts it again. Do it if the release signing key may have leaked; a hotfix bundle
-  signed by it is then refused here. Revocation is local to the installation. After a key rotation
-  the new public key arrives in a new jrsctl release; an installation that revoked the old key adds
-  the new one with `keys add`. Release and hotfix signing currently share one key; separating them
-  is proposed in ADR-0068.
+  `--restore` trusts it again. Do it if the hotfix signing key may have leaked; a hotfix bundle
+  signed by it is then refused here. Revocation is local to the installation and is not
+  distributed. A leak of the release key does not call for it: that key is not trusted for bundles.
+- Custody and rotation (ADR-0073):
+
+  | Key | Private half held | Signs | If it leaks |
+  |---|---|---|---|
+  | Release (`jaspersoft-publisher`) | the `JRSCTL_SIGNING_KEY` secret of the protected `release` environment (reviewer required, `v*` tags only); no other copy | release archives, checksums, SBOM | Delete the secret, publish a new public key in `SECURITY.md` and a new release; past archives stay verifiable against the old fingerprint, which is listed as withdrawn |
+  | Hotfix (`jaspersoft-hotfix`) | offline, with the named hotfix signer; never in CI, never in a repository | hotfix bundles | Operators run `keys remove jaspersoft-hotfix --revoke`; a new public key ships in the next jrsctl release; an installation that revoked adds it with `keys add` |
+
+  Rotating the hotfix key: generate the new pair offline with `jrsctl keys generate`, replace
+  `core/src/main/resources/keys/jaspersoft-hotfix.pub`, release, and publish the old fingerprint as
+  withdrawn. Bundles signed by the old key then fail on upgraded installations.
 - `keys generate` writes the private key once, owner-only, and never again; it is not kept in the
   home, not in the state store and not in any log. Store it outside version control, or in
   `secrets.enc` via `secrets set <name> --from-file`.

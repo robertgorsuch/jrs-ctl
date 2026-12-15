@@ -8,6 +8,7 @@ import com.jaspersoft.jrsctl.core.crypto.Ed25519;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,48 +38,77 @@ class KeyRingTest {
     assertThat(Ed25519.fingerprint(pub)).hasSize(16);
   }
 
-  /**
-   * The publisher key is provisioned (core/src/main/resources/keys/jaspersoft-publisher.pub): the
-   * public half of the release signing key whose private half is the CI secret, fingerprint
-   * recorded in docs/security.md. A fresh home therefore trusts exactly that key.
-   */
   @Test
-  void should_trust_the_bundled_publisher_key_in_a_fresh_home() {
-    KeyRing ring = new KeyRing(new JrsctlHome(tmp));
+  void should_trust_the_bundled_hotfix_key_and_not_the_release_key_in_a_fresh_home() {
+    KeyPair hotfix = Ed25519.generate();
+    KeyPair release = Ed25519.generate();
+    KeyRing ring = new KeyRing(new JrsctlHome(tmp), Optional.of(hotfix.getPublic()));
+    byte[] data = "manifest".getBytes(StandardCharsets.UTF_8);
 
-    assertThat(ring.list()).hasSize(1);
-    KeyRing.TrustedKey publisher = ring.list().get(0);
-    assertThat(publisher.name()).isEqualTo(KeyRing.PUBLISHER);
-    assertThat(publisher.bundled()).isTrue();
-    assertThat(Ed25519.fingerprint(publisher.key())).isEqualTo("245731f29b662027");
-    assertThat(ring.find(KeyRing.PUBLISHER)).isPresent();
+    assertThat(ring.list()).extracting(KeyRing.TrustedKey::name).containsExactly(KeyRing.HOTFIX);
+    assertThat(ring.list().get(0).bundled()).isTrue();
+    assertThat(ring.verify(data, Ed25519.sign(hotfix.getPrivate(), data))).isPresent();
+    assertThat(ring.verify(data, Ed25519.sign(release.getPrivate(), data)))
+        .as("a signature by any other key, such as the release key, is not trusted")
+        .isEmpty();
+    assertThat(ring.find(KeyRing.PUBLISHER)).isEmpty();
+  }
+
+  /** The release key's public half is bundled for reference; its fingerprint is in SECURITY.md. */
+  @Test
+  void should_ship_the_release_key_with_its_published_fingerprint() throws Exception {
+    try (var in = KeyRing.class.getResourceAsStream("/keys/jaspersoft-publisher.pub")) {
+      String text = new String(in.readAllBytes(), StandardCharsets.US_ASCII).strip();
+      assertThat(Ed25519.fingerprint(Ed25519.decodePublic(text))).isEqualTo("245731f29b662027");
+    }
   }
 
   @Test
-  void should_refuse_to_add_or_remove_the_publisher_key() {
+  void should_trust_no_bundled_key_while_the_hotfix_resource_is_a_placeholder() {
+    // The shipped resource is a comment until the maintainer supplies the key; the release job
+    // refuses a tag in that state (ADR-0073).
+    assertThat(new KeyRing(new JrsctlHome(tmp)).list()).isEmpty();
+  }
+
+  @Test
+  void should_refuse_to_add_or_remove_a_bundled_key_name() {
     KeyRing ring = new KeyRing(new JrsctlHome(tmp));
     KeyPair pair = Ed25519.generate();
-    assertThatThrownBy(() -> ring.add(KeyRing.PUBLISHER, pair.getPublic()))
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> ring.remove(KeyRing.PUBLISHER))
-        .isInstanceOf(IllegalArgumentException.class);
+    for (String name : new String[] {KeyRing.PUBLISHER, KeyRing.HOTFIX}) {
+      assertThatThrownBy(() -> ring.add(name, pair.getPublic()))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThatThrownBy(() -> ring.remove(name)).isInstanceOf(IllegalArgumentException.class);
+    }
   }
 
   @Test
-  void should_stop_trusting_the_publisher_key_when_it_is_revoked_and_trust_it_again_on_restore() {
+  void should_ignore_a_customer_file_that_carries_a_bundled_name() throws Exception {
     KeyRing ring = new KeyRing(new JrsctlHome(tmp));
+    Path dir = new JrsctlHome(tmp).trustedKeys();
+    java.nio.file.Files.createDirectories(dir);
+    java.nio.file.Files.writeString(
+        dir.resolve(KeyRing.HOTFIX + ".pub"),
+        Ed25519.encodePublic(Ed25519.generate().getPublic()) + "\n");
 
-    assertThat(ring.revokePublisher()).isTrue();
-    assertThat(ring.revokePublisher()).as("already revoked").isFalse();
-    assertThat(ring.publisherRevoked()).isTrue();
+    assertThat(ring.list()).as("a planted file cannot pose as the bundled key").isEmpty();
+  }
+
+  @Test
+  void should_stop_trusting_the_hotfix_key_when_it_is_revoked_and_trust_it_again_on_restore() {
+    KeyPair hotfix = Ed25519.generate();
+    KeyRing ring = new KeyRing(new JrsctlHome(tmp), Optional.of(hotfix.getPublic()));
+
+    assertThat(ring.revokeHotfix()).isTrue();
+    assertThat(ring.revokeHotfix()).as("already revoked").isFalse();
+    assertThat(ring.hotfixRevoked()).isTrue();
     assertThat(ring.list()).isEmpty();
-    assertThat(ring.find(KeyRing.PUBLISHER)).isEmpty();
-    assertThat(new KeyRing(new JrsctlHome(tmp)).list())
+    assertThat(ring.find(KeyRing.HOTFIX)).isEmpty();
+    assertThat(new KeyRing(new JrsctlHome(tmp), Optional.of(hotfix.getPublic())).list())
         .as("the revocation outlives the object")
         .isEmpty();
 
-    assertThat(ring.restorePublisher()).isTrue();
-    assertThat(ring.restorePublisher()).as("not revoked").isFalse();
+    assertThat(ring.restoreHotfix()).isTrue();
+    assertThat(ring.restoreHotfix()).as("not revoked").isFalse();
     assertThat(ring.list()).hasSize(1);
   }
 

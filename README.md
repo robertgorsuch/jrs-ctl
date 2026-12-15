@@ -374,7 +374,7 @@ Each release file has a `.sha256` checksum beside it:
 - Windows: `certutil -hashfile jrsctl-2.9.1-windows-x64.zip SHA256`
 - Linux: `sha256sum -c jrsctl-2.9.1-linux-x64.tar.gz.sha256`
 
-Releases are also signed by the Jaspersoft publisher key. See [`docs/security.md`](docs/security.md).
+Releases are also signed by the Jaspersoft release key. See [`docs/security.md`](docs/security.md).
 
 ---
 
