@@ -8,10 +8,10 @@ Deferred (2026-09-10). Accepted in principle in Phase 6, but the CI job it descr
 written: the `integration` job in `ci.yml` selects tests tagged `needs-docker` and no test carries
 that tag, so the job passes on zero tests (assessment item 5.2). Since 2026-09-11 the `release`
 job no longer depends on `integration`: a green that proves nothing must not gate a release. The
-job itself stays so that the first `needs-docker` test runs somewhere. Until the Playwright job
+job stayed so that the first `needs-docker` test would run somewhere; it was removed on 2026-12-15 (it cost about a minute per run and ran nothing), and comes back with that first test. Until the Playwright job
 exists, the console is covered only by `ConsoleServerTest`, `Phase6ConsoleTest` and manual use of
 the front-end's mock mode from the source tree. The decision below stands once the job is written,
-at which point `integration` returns to `release.needs`.
+at which point `integration` is restored and returns to `release.needs`.
 
 ## Context
 

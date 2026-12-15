@@ -23,7 +23,7 @@ concurrency:
 # Maven profile refuses SNAPSHOT versions and SNAPSHOT dependencies, the archives are built and
 # smoke-tested on both operating systems, then signed and published by the `release` job.
 
-# Shape (ci-fast): `build` is the slow leg (Windows about 14 minutes). `package`, `integration` and
+# Shape (ci-fast): `build` is the slow leg (Windows about 14 minutes). `package` and
 # `dependency-audit` do not wait for it, so a pull request's wall clock is the slowest job and not
 # the sum of two; only the `release` job (tags) needs `build`, so nothing is ever published from a
 # red build. Each build job starts with the format gate so a formatting slip costs seconds.
@@ -38,6 +38,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       build_os: ${{ steps.c.outputs.build_os }}
+      code: ${{ steps.c.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,14 +52,17 @@ jobs:
           all='["ubuntu-latest","windows-latest"]'
           if [ "$EVENT" != "pull_request" ]; then
             echo "build_os=$all" >> "$GITHUB_OUTPUT"
+            echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           other=$(git diff --name-only "$BASE...$HEAD" | grep -Ev '^docs/|\.md$' || true)
           if [ -z "$other" ]; then
             echo "docs-only change: Windows build skipped"
             echo 'build_os=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
+            echo "code=false" >> "$GITHUB_OUTPUT"
           else
             echo "build_os=$all" >> "$GITHUB_OUTPUT"
+            echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -111,6 +115,11 @@ jobs:
   # bits, so a test that takes a permission away must skip itself there instead of failing.
   archive-as-root:
     name: build from a source ZIP as root (Linux)
+    needs: changes
+    # A docs-only pull request cannot change how the build behaves as root or without .git, so
+    # it skips this job (as it skips the Windows leg). Pushes, tags and the weekly run always
+    # run it, and the release job still needs it.
+    if: needs.changes.outputs.code == 'true'
     runs-on: namespace-profile-jrsctl
     timeout-minutes: 30
     steps:
@@ -139,26 +148,6 @@ jobs:
         # home, miss the one the cache step restored for the runner user, and download it from
         # Maven Central on every run, which Central refuses now and then (429).
         run: bash scripts/ci-retry.sh sudo env "JAVA_HOME=$JAVA_HOME" "PATH=$PATH" "MAVEN_USER_HOME=$HOME/.m2" bash scripts/mvn.sh -fae verify -Djacoco.skip=true -Dmaven.repo.local="$HOME/.m2/repository"
-
-  integration:
-    name: integration (Testcontainers, Linux only)
-    runs-on: namespace-profile-jrsctl
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: maven
-      - name: Maven wrapper distribution (its own cache, so an unrelated pom edit or a quiet week does not force a fresh download at release time)
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.m2/wrapper
-          key: mvn-wrapper-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
-          restore-keys: mvn-wrapper-${{ runner.os }}-
-      - name: Docker-backed tests
-        run: bash scripts/ci-retry.sh ./mvnw -B verify -Dexcluded.groups=needs-jrs -Dgroups=needs-docker
 
   secret-scan:
     name: secret scan (gitleaks)
@@ -326,8 +315,8 @@ jobs:
     name: sign (CI secret) and publish GitHub release
     runs-on: namespace-profile-jrsctl
     timeout-minutes: 20
-    # `integration` is not a release gate: it selects needs-docker tests and none exist yet
-    # (ADR-0007, deferred), so its green would be a vacuous one. The adapter contract suite runs
+    # There is no `integration` job (removed 2026-12-15: it selected needs-docker tests and none
+    # exist, ADR-0007). The adapter contract suite runs
     # per compat-matrix row against recorded servers inside `build` (ADR-0011).
     # GA review #253: the secret scan and the build from a source ZIP as root gate a release too.
     needs: [build, package, dependency-audit, secret-scan, archive-as-root]
