@@ -173,14 +173,22 @@ jobs:
           java-version: "21"
           cache: maven
       # The vulnerability database (H2, about 500 MB) is kept between runs: every run restores the
-      # newest cache and saves its own, so only the "modified" feed is fetched. A full load from
-      # the NVD REST API took over two hours at the API's throttled rate and timed out this job.
+      # newest cache, so only the "modified" feed is fetched. A full load from the NVD REST API
+      # took over two hours at the API's throttled rate and timed out this job.
+      # One copy per ISO week, saved from main only. The key used to be the run id, so every run
+      # of every branch wrote a fresh ~120 MB copy: 67 of them filled 8.2 GB of the repository's
+      # 10 GB cache quota on 2026-12-15, and GitHub evicts the least recently used caches over the
+      # quota, the Maven caches among them, so jobs downloaded from Maven Central cold and met its
+      # HTTP 429. Restoring takes the newest copy by prefix, a pull request included.
       # restore/save rather than the combined action: the combined action saves only when the job
       # succeeds, and this job fails by design while a High advisory is open.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: week
+        run: echo "w=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - id: dc-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
-          key: dependency-check-data-${{ github.run_id }}
+          key: dependency-check-data-${{ steps.week.outputs.w }}
           restore-keys: dependency-check-data-
       # A pull request opened by Dependabot runs with the Dependabot secret set, not the
       # repository's, so the key is absent there until it is added under Settings → Secrets →
@@ -212,14 +220,15 @@ jobs:
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: bash scripts/ci-retry.sh ./mvnw -B -DskipTests -Pdependency-check org.owasp:dependency-check-maven:aggregate
-      # Saved even when the audit failed on an open advisory (see above), but only when it ran:
-      # a run that never opened the database would otherwise write a 500 MB copy of the restored
-      # cache under a new key and evict the Maven cache (assessment item B9).
+      # Saved even when the audit failed on an open advisory (see above), but only when it ran,
+      # only on main, and only when this week's copy is not there yet: a run that never opened the
+      # database would otherwise write a 500 MB copy of the restored cache under a new key and
+      # evict the Maven cache (assessment item B9).
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: always() && steps.nvd.outputs.present == 'true'
+        if: always() && steps.nvd.outputs.present == 'true' && github.ref == 'refs/heads/main' && steps.dc-cache.outputs.cache-hit != 'true'
         with:
           path: ~/.m2/repository/org/owasp/dependency-check-data
-          key: dependency-check-data-${{ github.run_id }}
+          key: dependency-check-data-${{ steps.week.outputs.w }}
 
   package:
     name: package (jlink image, archive, SBOM, portable smoke) (${{ matrix.platform }})
