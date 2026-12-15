@@ -34,7 +34,7 @@ jobs:
   # always build both. No ruleset requires the Windows check, so a skipped leg blocks nothing.
   changes:
     name: classify the change
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-jrsctl
     timeout-minutes: 5
     outputs:
       build_os: ${{ steps.c.outputs.build_os }}
@@ -111,7 +111,7 @@ jobs:
   # bits, so a test that takes a permission away must skip itself there instead of failing.
   archive-as-root:
     name: build from a source ZIP as root (Linux)
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-jrsctl
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,7 +142,7 @@ jobs:
 
   integration:
     name: integration (Testcontainers, Linux only)
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-jrsctl
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,7 +162,7 @@ jobs:
 
   secret-scan:
     name: secret scan (gitleaks)
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-jrsctl
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -174,7 +174,7 @@ jobs:
 
   dependency-audit:
     name: dependency audit (OWASP)
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-jrsctl
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -324,7 +324,7 @@ jobs:
 
   release:
     name: sign (CI secret) and publish GitHub release
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-jrsctl
     timeout-minutes: 20
     # `integration` is not a release gate: it selects needs-docker tests and none exist yet
     # (ADR-0007, deferred), so its green would be a vacuous one. The adapter contract suite runs
@@ -395,7 +395,7 @@ jobs:
   # job here now, after the release job; publish-package.yml is only for republishing by hand.
   publish-package:
     name: publish Maven packages (GitHub Packages)
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-jrsctl
     timeout-minutes: 30
     needs: [release]
     if: startsWith(github.ref, 'refs/tags/v')
