@@ -69,7 +69,7 @@ Review `config-redacted.yaml` for host names and paths you consider sensitive be
   | Key | Private half held | Signs | If it leaks |
   |---|---|---|---|
   | Release (`jaspersoft-publisher`) | the `JRSCTL_SIGNING_KEY` secret of the protected `release` environment (reviewer required, `v*` tags only); no other copy | release archives, checksums, SBOM | Delete the secret, publish a new public key in `SECURITY.md` and a new release; past archives stay verifiable against the old fingerprint, which is listed as withdrawn |
-  | Hotfix (`jaspersoft-hotfix`) | offline, with the named hotfix signer; never in CI, never in a repository | hotfix bundles | Operators run `keys remove jaspersoft-hotfix --revoke`; a new public key ships in the next jrsctl release; an installation that revoked adds it with `keys add` |
+  | Hotfix (`jaspersoft-hotfix`) | offline, held by the maintainer, who signs the hotfixes; never in CI, never in a repository | hotfix bundles | Operators run `keys remove jaspersoft-hotfix --revoke`; a new public key ships in the next jrsctl release; an installation that revoked adds it with `keys add` |
 
   Rotating the hotfix key: generate the new pair offline with `jrsctl keys generate`, replace
   `core/src/main/resources/keys/jaspersoft-hotfix.pub`, release, and publish the old fingerprint as
