@@ -1,6 +1,9 @@
 #!/bin/sh
 # jrsctl launcher (Linux). Uses the bundled runtime; no JDK or JAVA_HOME needed.
-# JRSCTL_JAVA_OPTS: extra JVM options (optional).
+# JRSCTL_JAVA_OPTS: extra JVM options (optional), and the only way into the bundled JVM (ADR-0008):
+# the options a host exports for its own JVMs must not change how jrsctl runs, and a CDPATH makes
+# `cd` print the directory and corrupt the path computed below.
+unset CDPATH JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS
 self="$0"
 while [ -h "$self" ]; do
   link=$(readlink "$self")
@@ -10,5 +13,11 @@ while [ -h "$self" ]; do
   esac
 done
 home=$(cd "$(dirname "$self")/.." && pwd -P)
+# A launcher copied away from its install has no runtime beside it. Say so and exit 2, not the 3
+# the shell would end with, which jrsctl uses for "failed and rolled back".
+if [ ! -x "$home/runtime/bin/java" ] || [ ! -f "$home/lib/jrsctl.jar" ]; then
+  echo "jrsctl: the Java runtime or lib/jrsctl.jar is missing beside this launcher; run it from the bin directory of the unpacked archive, and do not copy it elsewhere" >&2
+  exit 2
+fi
 # shellcheck disable=SC2086
 exec "$home/runtime/bin/java" $JRSCTL_JAVA_OPTS -jar "$home/lib/jrsctl.jar" "$@"

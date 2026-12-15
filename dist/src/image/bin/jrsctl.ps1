@@ -10,6 +10,11 @@
 # not be started at all, exits 1 with a message on stderr rather than the 0 an empty $LASTEXITCODE
 # would give.
 $ErrorActionPreference = 'Continue'
+# JRSCTL_JAVA_OPTS is the only way into the bundled JVM (ADR-0008): the options a host sets for its
+# own JVMs must not change how jrsctl runs.
+foreach ($name in 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS') {
+  Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
+}
 $root = Split-Path -Parent $PSScriptRoot
 $java = Join-Path $root 'runtime\bin\java.exe'
 $jar = Join-Path $root 'lib\jrsctl.jar'

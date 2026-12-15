@@ -376,11 +376,27 @@ jobs:
       - name: Fail the release when nothing was signed
         run: |
           test -n "$(ls release/*.sig 2>/dev/null)" || { echo "::error::no signatures produced"; exit 1; }
+      # A tag for an older line (a 2.x fix after 3.0) must not take the "Latest" badge from the
+      # newest release: it is Latest only when no higher release tag exists (GA review, X5 note).
+      - name: Decide whether this release is the latest
+        id: latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          newest=$(git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}" 'refs/tags/v*' \
+            | sed 's#.*refs/tags/##' | grep -v -- '-' | sort -V | tail -1)
+          if [ "$newest" = "$GITHUB_REF_NAME" ] || [ -z "$newest" ]; then
+            echo "make_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::$GITHUB_REF_NAME is older than $newest; it is not marked Latest"
+          fi
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           name: jrsctl ${{ github.ref_name }}
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ steps.latest.outputs.make_latest }}
           files: |
             release/*.zip
             release/*.tar.gz

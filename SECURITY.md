@@ -9,6 +9,15 @@ reporting for this repository (Security tab, "Report a vulnerability"), not as a
 `docs/security.md`, "Reporting a vulnerability", says what to include. `docs/security.md` also describes the security model: secrets, redaction, least
 privilege, key management.
 
+## Supported versions
+
+| Version | Status |
+|---|---|
+| 3.0.x | The latest release. Not maintained or supported: a report is accepted through the channel above, and nobody is committed to answer it or fix it. |
+| 2.x and earlier | Not maintained. 3.0.0 supersedes them; nothing is fixed in them. |
+
+A fix, if one is ever made, ships in a new release; no earlier release is patched.
+
 ## Verifying a release download
 
 Every release from 1.0.1 on carries, next to each archive, a `.sha256` sidecar and a `.sig`
