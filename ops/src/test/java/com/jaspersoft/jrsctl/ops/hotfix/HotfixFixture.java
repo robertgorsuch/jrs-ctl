@@ -1,5 +1,6 @@
 package com.jaspersoft.jrsctl.ops.hotfix;
 
+import com.jaspersoft.jrsctl.core.config.Config;
 import com.jaspersoft.jrsctl.core.crypto.Ed25519;
 import com.jaspersoft.jrsctl.core.engine.CancellationToken;
 import com.jaspersoft.jrsctl.core.engine.Context;
@@ -28,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * A complete hotfix test bed in a temp directory: a fake server layout with the files the sample
@@ -182,6 +184,43 @@ public final class HotfixFixture implements AutoCloseable {
         new HotfixRuntime(
             services,
             new SnapshotStore(fake.home, services.platform().files(), fake.clock),
+            jdbc,
+            new KeyRing(fake.home),
+            path -> httpStatuses.getOrDefault(path, 200),
+            Sleeper.none()));
+  }
+
+  /** Operations over the same home and tree, with {@code database.type} taken out of the config. */
+  public DefaultHotfixOperations opsWithoutDatabaseType() {
+    Config c = services.config();
+    Config.Database d = c.database();
+    Config noType =
+        new Config(
+            c.server(),
+            c.service(),
+            new Config.Database(
+                Optional.empty(), d.url(), d.username(), d.passwordRef(), d.driverDir()),
+            c.vendor(),
+            c.network(),
+            c.backups(),
+            c.smoke());
+    Services s =
+        new Services(
+            services.home(),
+            noType,
+            services.platform(),
+            services.secrets(),
+            services.redactor(),
+            services.matrix(),
+            services.stateStore(),
+            services.adapter(),
+            services.clock(),
+            services.interactive(),
+            services.hostInit());
+    return new DefaultHotfixOperations(
+        new HotfixRuntime(
+            s,
+            new SnapshotStore(fake.home, s.platform().files(), fake.clock),
             jdbc,
             new KeyRing(fake.home),
             path -> httpStatuses.getOrDefault(path, 200),

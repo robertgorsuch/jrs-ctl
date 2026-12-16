@@ -325,7 +325,7 @@ Undoes an installed hotfix: restores every file it replaced or deleted from the 
 
 - **Mutates:** the files the hotfix touched, the database when rollback SQL exists, the service state when the manifest requires a restart or files under `WEB-INF/lib` or `WEB-INF/classes` are swapped (the service is stopped first, as on apply).
 - **Rollback:** this command is itself a rollback; if one of its steps fails, the files already restored are put back to their hotfixed state from the snapshot taken by this run (exit 3), and a failed compensation exits 4 with the paths to restore by hand. A hotfix declared `"rollback": "irreversible"` has no SQL rollback; its files are still restored and the plan says which database changes remain.
-- **Exit codes:** 0; **2** the id is unknown, not `INSTALLED`, blocked by a later hotfix (without `--cascade`), or its installing run's bundle copy is gone; **3**, **4**, **5**, **8**, **9** as for every mutating command.
+- **Exit codes:** 0; **2** the id is unknown, not `INSTALLED`, blocked by a later hotfix (without `--cascade`), its installing run's bundle copy is gone, a file it owns has changed or gone missing since it was applied (put the file back as the hotfix left it, or roll back by hand), or it has SQL rollback scripts and `database.type` is not set; **3**, **4**, **5**, **8**, **9** as for every mutating command.
 - **Flags:** `<id>` — the hotfix id from `hotfix list`; `--cascade` — roll back the later hotfixes that block this one first, newest to oldest, in one plan; `--plan`, `--yes`, `--json` — as for every mutating command.
 
 ### `jrsctl hotfix record <package.zip> [--json]`
