@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Trusted public keys for bundle verification (spec §11.1): the bundled Jaspersoft hotfix key plus
@@ -38,6 +40,8 @@ public final class KeyRing {
       return Ed25519.fingerprint(key);
     }
   }
+
+  private static final Logger LOG = LoggerFactory.getLogger(KeyRing.class);
 
   private final Path dir;
   private final Optional<PublicKey> bundledHotfix;
@@ -66,7 +70,18 @@ public final class KeyRing {
                 p -> {
                   String name = p.getFileName().toString().replaceFirst("\\.pub$", "");
                   if (!isReserved(name)) {
-                    keys.add(new TrustedKey(name, read(p), false));
+                    // GHSA-7g9m group 137: one unreadable or malformed file (a PEM copied in by
+                    // hand) is skipped and named, not fatal to every signature check; a key that
+                    // cannot be read is not trusted, which is the safe side
+                    try {
+                      keys.add(new TrustedKey(name, read(p), false));
+                    } catch (IllegalArgumentException | UncheckedIOException e) {
+                      LOG.warn(
+                          "ignoring trusted key file {}: {} (expected one base64 line, X.509"
+                              + " SubjectPublicKeyInfo; add keys with 'jrsctl keys add')",
+                          p,
+                          e.getMessage());
+                    }
                   }
                 });
       } catch (IOException e) {
