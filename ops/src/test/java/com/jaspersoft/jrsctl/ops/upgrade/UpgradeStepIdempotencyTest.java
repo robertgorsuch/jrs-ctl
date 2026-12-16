@@ -782,6 +782,33 @@ class UpgradeStepIdempotencyTest {
   }
 
   /**
+   * GA review #77: a cache that cannot be emptied (a read-only file on Windows, here) is a warning;
+   * the finished vendor upgrade is not rolled back over it.
+   */
+  @Test
+  @EnabledOnOs(OS.WINDOWS)
+  void should_warn_and_go_on_when_clear_tomcat_caches_cannot_delete_a_file() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path held = f.tomcatDir.resolve("temp").resolve("held.tmp");
+      UpgradeFixture.write(held, "open");
+      Plan plan = f.ops().planUpgrade(newdb(f));
+      Context ctx = start(f, plan, "r-ctc-held");
+      Step step = Idempotency.step(plan, "clear-tomcat-caches");
+      // a read-only file cannot be deleted on Windows; the attribute is cleared again for cleanup
+      Files.setAttribute(held, "dos:readonly", true);
+      StepResult result;
+      try {
+        result = step.execute(ctx, f.events::add);
+      } finally {
+        Files.setAttribute(held, "dos:readonly", false);
+      }
+
+      assertThat(result).isInstanceOf(StepResult.Ok.class);
+      assertThat(f.logs()).anyMatch(m -> m.contains("cannot empty") && m.contains("by hand"));
+    }
+  }
+
+  /**
    * Upgrade guide 10.1 p.34: clear {@code <tomcat>/work} and {@code <tomcat>/temp} before starting.
    */
   @Test

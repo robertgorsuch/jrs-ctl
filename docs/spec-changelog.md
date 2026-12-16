@@ -65,6 +65,9 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (clear-tomcat-caches is best effort; GA review #77)
+
+- §10: `clear-tomcat-caches` runs after the vendor upgrade has finished; a file it cannot delete is now a warning naming the folder to empty by hand, and its postcheck warns instead of failing, so a cache-clean error no longer rolls back a completed upgrade.
 
 ## Draft 1.2 amendment — 2026-12-16 (Jackson datatype modules in the approved list; GA review #292)
 
