@@ -20,6 +20,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
@@ -118,6 +119,13 @@ final class PointB {
     Path staging = stagingFor(absolute);
     Trees.deleteRecursively(staging);
     long entries = Archives.extract(os, archive, staging, cancel);
+    // GHSA-vgrp group 83: the archive holds the tree's contents, not its root folder, so the
+    // extracted root is jrsctl's own; it takes the owner, group, mode or ACL of the folder it
+    // replaces (the one already moved aside by an earlier attempt, else the live one)
+    Path model = Files.exists(aside) ? aside : target;
+    if (Files.isDirectory(model, LinkOption.NOFOLLOW_LINKS)) {
+      copyRootAttributes(model, staging);
+    }
     if (Files.exists(target)) {
       if (Files.exists(aside)) {
         Trees.deleteRecursively(target);
@@ -128,6 +136,50 @@ final class PointB {
     }
     moveTree(staging, target);
     return entries;
+  }
+
+  /**
+   * Copies a folder's owner, group and mode (POSIX) or owner (Windows) onto another, each part as
+   * far as this account may set it: a part that is refused is logged and left as it was, since the
+   * restore itself must not fail over it.
+   */
+  static void copyRootAttributes(Path from, Path to) {
+    PosixFileAttributeView fromPosix =
+        Files.getFileAttributeView(from, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+    PosixFileAttributeView toPosix =
+        Files.getFileAttributeView(to, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+    if (fromPosix != null && toPosix != null) {
+      try {
+        PosixFileAttributes attrs = fromPosix.readAttributes();
+        toPosix.setPermissions(attrs.permissions());
+        bestEffort(to, "group", () -> toPosix.setGroup(attrs.group()));
+        bestEffort(to, "owner", () -> toPosix.setOwner(attrs.owner()));
+      } catch (IOException e) {
+        LOG.warn("cannot copy the mode of {} onto {}: {}", from, to, e.toString());
+      }
+      return;
+    }
+    AclFileAttributeView fromAcl =
+        Files.getFileAttributeView(from, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+    AclFileAttributeView toAcl =
+        Files.getFileAttributeView(to, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+    // Windows: the extracted folder already inherits its parent's entries, as the original did;
+    // copying the list would turn inherited entries into explicit ones, so only the owner moves
+    if (fromAcl != null && toAcl != null) {
+      bestEffort(to, "owner", () -> toAcl.setOwner(fromAcl.getOwner()));
+    }
+  }
+
+  private interface AttributeChange {
+    void apply() throws IOException;
+  }
+
+  private static void bestEffort(Path path, String what, AttributeChange change) {
+    try {
+      change.apply();
+    } catch (IOException | UnsupportedOperationException e) {
+      LOG.warn("cannot restore the {} of {}: {}", what, path, e.toString());
+    }
   }
 
   /** Undoes {@link #restoreDir}: removes the restored tree and puts the aside copy back. */

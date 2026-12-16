@@ -3,6 +3,8 @@ package com.jaspersoft.jrsctl.ops.upgrade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.jaspersoft.jrsctl.core.engine.CancellationToken;
+import com.jaspersoft.jrsctl.core.platform.Platform;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URI;
@@ -11,10 +13,13 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -108,5 +113,32 @@ class PointBTest {
       return i;
     }
     throw new AssertionError("entry name not found in the zip");
+  }
+
+  /**
+   * GHSA-vgrp group 83: the archive holds the webapp's contents, not its root folder, so the
+   * restored root used to be a folder jrsctl created with its umask. It now takes the mode of the
+   * folder it replaces.
+   */
+  @Test
+  @EnabledOnOs(OS.LINUX)
+  void should_give_the_restored_root_the_mode_of_the_folder_it_replaces() throws Exception {
+    Path webapp = Files.createDirectories(tmp.resolve("webapps/jasperserver-pro/WEB-INF"));
+    Files.writeString(webapp.resolve("web.xml"), "<web/>", StandardCharsets.UTF_8);
+    Path root = webapp.getParent();
+    Files.setPosixFilePermissions(root, PosixFilePermissions.fromString("rwxr-x---"));
+    Path archive = tmp.resolve("backup.tar.gz");
+    Archives.create(Platform.OsFamily.LINUX, root, archive, new CancellationToken());
+
+    PointB.restoreDir(
+        Platform.OsFamily.LINUX,
+        archive,
+        root,
+        tmp.resolve("aside/jasperserver-pro"),
+        new CancellationToken());
+
+    assertThat(root.resolve("WEB-INF/web.xml")).hasContent("<web/>");
+    assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(root)))
+        .isEqualTo("rwxr-x---");
   }
 }
