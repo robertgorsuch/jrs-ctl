@@ -65,6 +65,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (hotfix preflight judges the files at run time; GA review #73)
+
+- §5.3 step 3: the add-over-existing and replace-of-missing checks of `Preflight` read the file system when the step runs. `upgrade --reapply-hotfixes` plans each apply against the old webapp, where the hotfix's added files exist, and runs it after the vendor upgrade has removed them, so the plan-time state refused every hotfix that adds a file.
+
 ## Draft 1.2 amendment — 2026-12-16 (--reapply-hotfixes is refused with --tomcat-dir; GA review #72)
 
 - §10: `upgrade --reapply-hotfixes --tomcat-dir` exits 6 at plan time. The embedded hotfix plans write to the configured installation, so the new Tomcat lacked the hotfixes recorded as re-applied and the old installation kept as fallback was changed.

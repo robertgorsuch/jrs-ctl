@@ -3,6 +3,7 @@ package com.jaspersoft.jrsctl.ops.hotfix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.jaspersoft.jrsctl.core.engine.CheckResult;
 import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Plan;
 import com.jaspersoft.jrsctl.core.engine.RunOutcome;
@@ -216,6 +217,34 @@ class HotfixApplyTest {
           .contains("already exists");
       assertThat(f.sha(HotfixFixture.FIX)).isEqualTo(original);
       assertThat(f.fake.platform.controller.events).isEmpty();
+    }
+  }
+
+  /**
+   * GA review #73: upgrade --reapply-hotfixes plans the apply against the old webapp, where the
+   * hotfix's own added file exists, and runs it after the vendor upgrade removed it; preflight
+   * judges the file system it runs against.
+   */
+  @Test
+  void should_pass_preflight_when_an_add_target_present_at_plan_time_is_gone_at_run_time()
+      throws IOException {
+    try (HotfixFixture f = HotfixFixture.create(tmp)) {
+      HotfixFixture.write(f.target(HotfixFixture.FIX), "original=1\n");
+      Plan plan = f.ops().planApply(f.buildWebInf(), SIGNED);
+      Step preflight =
+          plan.steps().stream().filter(s -> s.id().equals("preflight")).findFirst().orElseThrow();
+      Context ctx = f.ctx("r-add-gone");
+      for (Step s : plan.steps()) {
+        if (s.id().equals("preflight")) {
+          break;
+        }
+        com.jaspersoft.jrsctl.ops.Idempotency.executeOk(s, ctx);
+      }
+      assertThat(preflight.precheck(ctx)).isInstanceOf(CheckResult.Fail.class);
+
+      Files.delete(f.target(HotfixFixture.FIX));
+
+      assertThat(preflight.precheck(ctx)).isNotInstanceOf(CheckResult.Fail.class);
     }
   }
 
