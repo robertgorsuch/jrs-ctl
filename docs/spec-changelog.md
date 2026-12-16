@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-16 (Jackson datatype modules in the approved list; GA review #292)
+
+- §13.3: `jackson-datatype-jdk8` and `jackson-datatype-jsr310` are listed with `jackson-databind`; the code has used them since the first phases, and they come from the same Jackson release and BOM, so no ADR is needed.
+
 ## Draft 1.2 amendment — 2026-12-16 (the webapp backup always leaves locked files out; ADR-0074)
 
 - §10.2 step 6, §10.4: locked files are always left out of the webapp backup and listed in `<archive>.skipped`; `--skip-locked-files` and `--no-skip-locked-files` are accepted and ignored (the latter with a warning), so the synopsis no longer lists them.
