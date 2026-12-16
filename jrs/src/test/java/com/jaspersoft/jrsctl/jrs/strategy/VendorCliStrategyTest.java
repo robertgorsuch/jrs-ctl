@@ -367,6 +367,38 @@ class VendorCliStrategyTest {
     assertThat(((CheckResult.Fail) result).message()).contains("space");
   }
 
+  /**
+   * GA review #58: the restart that undoes the stop waits for the server to answer, so the REST
+   * deletions of the ops rollback steps before it do not meet a Tomcat that is still deploying.
+   */
+  @Test
+  void should_wait_for_the_server_after_the_rollback_restart_when_the_vendor_import_fails()
+      throws IOException {
+    Files.writeString(tmp.resolve("in.zip"), "PK");
+    fx.processes.exit(1, "BUILD FAILED");
+    Config config = StrategyFixture.vendorConfig(installDir, Optional.of(javaHome));
+    FakeJrsAdapter adapter = new FakeJrsAdapter();
+    int[] calls = {0};
+    adapter.refreshIdentityBehaviour =
+        () -> {
+          if (calls[0]++ < 2) {
+            throw new com.jaspersoft.jrsctl.jrs.api.JrsUnreachableException(
+                StrategyFixture.BASE,
+                "connection refused",
+                "start the server",
+                new java.io.IOException("refused"));
+          }
+          return FakeJrsAdapter.IDENTITY;
+        };
+    Context ctx = fx.context(config, adapter);
+
+    RunOutcome outcome = fx.run(strategy.importSteps(importRequest(Optional.empty())), ctx);
+
+    assertThat(outcome).isInstanceOf(RunOutcome.RolledBack.class);
+    assertThat(fx.service.calls()).containsExactly("stop", "start");
+    assertThat(adapter.refreshIdentityCalls).isEqualTo(3);
+  }
+
   @Test
   void should_fail_the_import_when_js_import_exits_zero_after_a_failed_build() throws IOException {
     Files.writeString(tmp.resolve("in.zip"), "PK");

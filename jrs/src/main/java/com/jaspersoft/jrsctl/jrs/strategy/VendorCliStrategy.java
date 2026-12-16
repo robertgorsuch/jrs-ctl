@@ -94,7 +94,9 @@ public final class VendorCliStrategy implements ExportImportStrategy {
     afterStop.add(new RunJsImport(request, vendor));
     // GA review #57: their inputs are checked here, with the server up and before any snapshot
     steps.add(new ValidateVendorImport(IMPORT_PHASE, request, afterStop));
-    steps.add(ServiceSteps.stop(runtime, IMPORT_PHASE, IMPORT_PHASE + STOP));
+    // GA review #58: the rollback of the steps before this one deletes over REST, so the restart
+    // that undoes the stop waits for the server to answer first
+    steps.add(ServiceSteps.stopAwaitingOnRollback(runtime, IMPORT_PHASE, IMPORT_PHASE + STOP));
     steps.addAll(afterStop);
     steps.add(ServiceSteps.start(runtime, IMPORT_PHASE, IMPORT_PHASE + START));
     steps.add(ServiceSteps.waitForServer(runtime, IMPORT_PHASE, IMPORT_PHASE + WAIT));
