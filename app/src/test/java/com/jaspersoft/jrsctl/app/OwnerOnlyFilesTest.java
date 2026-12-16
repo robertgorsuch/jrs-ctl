@@ -88,6 +88,31 @@ class OwnerOnlyFilesTest {
     assertThat(secret).doesNotExist();
   }
 
+  /**
+   * GHSA-prvv group 291: an icacls that fails is an error, not a DEBUG line; the secret is not
+   * kept.
+   */
+  @Test
+  @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+  void should_fail_and_delete_the_file_when_icacls_exits_non_zero(@TempDir Path dir) {
+    Path secret = dir.resolve("icacls-fails.pem");
+    Platform failingIcacls =
+        new DelegatingPlatform(platform) {
+          @Override
+          public com.jaspersoft.jrsctl.core.platform.ProcessRunner processes() {
+            return (request, onLine) ->
+                new com.jaspersoft.jrsctl.core.platform.ProcessRunner.Result(
+                    5, false, java.time.Duration.ZERO);
+          }
+        };
+
+    assertThatThrownBy(() -> OwnerOnlyFiles.write(failingIcacls, secret, "s3cret\n"))
+        .isInstanceOf(IOException.class)
+        .hasMessageContaining("icacls")
+        .hasMessageContaining("exit 5");
+    assertThat(secret).doesNotExist();
+  }
+
   /** Delegates to the real platform but records the file size when permissions are applied. */
   private static final class RecordingPlatform extends DelegatingPlatform {
     private final Path watched;
