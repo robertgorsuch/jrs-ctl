@@ -65,6 +65,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (backup-keystore takes ks and ksp from different directories; GA review #81)
+
+- §10.2 point B: `backup-keystore` bases its snapshot on the deepest common directory of `.jrsks` and `.jrsksp` instead of the keystore's own directory, so a layout where `keystore.init.properties` puts them apart is backed up and restored; files on different roots are refused with a message naming both.
+
 ## Draft 1.2 amendment — 2026-12-16 (the database restore uses the adopted export's key; GA review #79)
 
 - §10: `adopt-full-export` records the `--key-alias` and the `--key-password-ref` reference with the export (never the password), and `reimport-full-export` passes them to `js-import` as `--keyalias` and `--keypass`; the database steps' precheck resolves the reference before the database is dropped. Without them an export encrypted with its own key failed to import on restore. A record written by an earlier version has neither and is read as before.

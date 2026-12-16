@@ -477,7 +477,18 @@ final class BackupSteps {
       List<Path> files = new ArrayList<>();
       files.add(info.keystoreFile().get());
       info.propertiesFile().ifPresent(files::add);
-      Path base = info.keystoreFile().get().toAbsolutePath().getParent();
+      // GA review #81: .jrsks and .jrsksp may live in different directories (keystore.init's ks
+      // and ksp name each one), so the snapshot is based on their deepest common ancestor
+      Optional<Path> common =
+          HotfixPaths.commonAncestor(
+              files.stream().map(f -> f.toAbsolutePath().normalize().getParent()).toList());
+      if (common.isEmpty()) {
+        return Failures.recoverable(
+            "cannot snapshot the keystore: " + files + " share no root directory",
+            "keep the keystore and its password file on the same volume (keystore.init.properties"
+                + " ks and ksp)");
+      }
+      Path base = common.get();
       try {
         Snapshot snapshot =
             rt.snapshots().create(ctx.runId(), SnapshotSet.KEYSTORE_STEP, files, base);

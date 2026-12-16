@@ -639,6 +639,40 @@ class UpgradeStepIdempotencyTest {
   }
 
   /**
+   * GA review #81: keystore.init.properties names .jrsks and .jrsksp separately (ks, ksp), so they
+   * may sit in different directories; the backup and the restore must take both.
+   */
+  @Test
+  void should_back_up_and_restore_a_keystore_whose_password_file_is_elsewhere() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path ksp = tmp.resolve("other-home").resolve(".jrsksp");
+      UpgradeFixture.write(ksp, "keystore-properties-elsewhere");
+      Files.delete(f.keystoreDir.resolve(".jrsksp"));
+      f.fake.adapter.keystore =
+          new KeystoreInfo(
+              true,
+              Optional.of(f.keystoreDir.resolve(".jrsks")),
+              Optional.of(ksp),
+              Optional.of("abc"),
+              Optional.empty());
+      assertThat(f.run(f.ops().planUpgrade(newdb(f)), "r-up-81", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      UpgradeFixture.write(f.keystoreDir.resolve(".jrsks"), "changed");
+      UpgradeFixture.write(ksp, "changed");
+
+      assertThat(
+              f.run(
+                  f.ops().planRollback("r-up-81", RollbackPoint.B), "r-rb-81", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+
+      assertThat(UpgradeFixture.read(f.keystoreDir.resolve(".jrsks"))).isEqualTo("keystore-bytes");
+      assertThat(UpgradeFixture.read(ksp)).isEqualTo("keystore-properties-elsewhere");
+    }
+  }
+
+  /**
    * Field bundle r-20261012-202802-6c66: a running server held a byte-range lock on one file under
    * the webapp and the step failed without naming it, with a remediation about disk space. The
    * failure must name the file and point at {@code --skip-locked-files}. Windows only: a Linux lock
