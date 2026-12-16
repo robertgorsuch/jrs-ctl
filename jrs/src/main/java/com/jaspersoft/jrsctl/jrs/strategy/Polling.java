@@ -89,8 +89,14 @@ public record Polling(
 
   /** A transient failure counts as "still in progress" until too many arrive in a row. */
   private static Tick transientTick(
-      Context ctx, EventSink out, Step step, String what, int consecutive, String message) {
-    if (consecutive >= MAX_CONSECUTIVE_FAILURES) {
+      Context ctx,
+      EventSink out,
+      Step step,
+      String what,
+      int consecutive,
+      int allowed,
+      String message) {
+    if (consecutive >= allowed) {
       return new Tick.Failed(
           consecutive + " consecutive transient failures polling " + what + "; last: " + message);
     }
@@ -104,10 +110,10 @@ public record Polling(
             "transient failure polling "
                 + what
                 + " ("
-                + consecutive
-                + " of "
-                + MAX_CONSECUTIVE_FAILURES
-                + " allowed in a row): "
+                + (allowed == Integer.MAX_VALUE
+                    ? consecutive + " in a row; polling on until the timeout"
+                    : consecutive + " of " + allowed + " allowed in a row")
+                + "): "
                 + message));
     return new Tick.Continue("");
   }
@@ -117,6 +123,22 @@ public record Polling(
    * elapses, or the run is cancelled (which propagates as {@code CancelledException}).
    */
   public Outcome until(Context ctx, EventSink out, Step step, String what, Supplier<Tick> attempt) {
+    return until(ctx, out, step, what, attempt, MAX_CONSECUTIVE_FAILURES);
+  }
+
+  /**
+   * As {@link #until(Context, EventSink, Step, String, Supplier)}, ending with {@link
+   * Outcome.Failed} after {@code allowedTransient} transient failures in a row; {@link
+   * Integer#MAX_VALUE} keeps polling through them until the timeout, for a task whose failure must
+   * never be guessed from silence (GA review #54: an import still running on the server).
+   */
+  public Outcome until(
+      Context ctx,
+      EventSink out,
+      Step step,
+      String what,
+      Supplier<Tick> attempt,
+      int allowedTransient) {
     Instant start = clock.instant();
     Instant lastLog = start;
     Duration delay = initial;
@@ -136,10 +158,14 @@ public record Polling(
         }
         consecutiveFailures++;
         retryAfter = e.retryAfter();
-        tick = transientTick(ctx, out, step, what, consecutiveFailures, e.getMessage());
+        tick =
+            transientTick(
+                ctx, out, step, what, consecutiveFailures, allowedTransient, e.getMessage());
       } catch (JrsUnreachableException e) {
         consecutiveFailures++;
-        tick = transientTick(ctx, out, step, what, consecutiveFailures, e.getMessage());
+        tick =
+            transientTick(
+                ctx, out, step, what, consecutiveFailures, allowedTransient, e.getMessage());
       }
       switch (tick) {
         case Tick.Done d -> {

@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -425,6 +426,38 @@ class RestStrategyImportTest {
 
     assertThat(result).isInstanceOf(StepResult.Ok.class);
     assertThat(sink.logMessages()).containsExactly(StartImport.ROLLBACK_NOTE);
+  }
+
+  /**
+   * GA review #54: more transient answers in a row than the export poll tolerates say nothing about
+   * the import task, which may still be running; the poll goes on and sees it finish.
+   */
+  @Test
+  void should_keep_polling_through_a_run_of_503s_and_see_the_import_finish() throws IOException {
+    RestFixture rest = new RestFixture(wm, fx.platform, fx.redactor, tmp.resolve("userhome"));
+    String state = rest.path("/rest_v2/import/imp-503/state");
+    for (int i = 0; i <= Polling.MAX_CONSECUTIVE_FAILURES; i++) {
+      wm.stubFor(
+          get(urlPathEqualTo(state))
+              .inScenario("blips")
+              .whenScenarioStateIs(
+                  i == 0 ? com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED : "s" + i)
+              .willReturn(aResponse().withStatus(503))
+              .willSetStateTo("s" + (i + 1)));
+    }
+    wm.stubFor(
+        get(urlPathEqualTo(state))
+            .inScenario("blips")
+            .whenScenarioStateIs("s" + (Polling.MAX_CONSECUTIVE_FAILURES + 1))
+            .willReturn(aResponse().withStatus(200).withBody("{\"phase\":\"ready\"}")));
+    Step poll = new PollImport(fx.polling);
+    Context ctx = fx.context(rest.config, rest.adapter);
+    RunFiles.write(RunFiles.in(ctx, RunFiles.IMPORT_HANDLE), "imp-503");
+
+    StepResult result = poll.execute(ctx, EventSink.discard());
+
+    assertThat(result).isInstanceOf(StepResult.Ok.class);
+    wm.verify(Polling.MAX_CONSECUTIVE_FAILURES + 2, getRequestedFor(urlPathEqualTo(state)));
   }
 
   @Test
