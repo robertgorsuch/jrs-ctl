@@ -151,6 +151,10 @@ final class Bootstrap implements AutoCloseable {
         LogFile.clearMissingAtStart();
         hardenHome(platform, root);
       }
+      refuseWritableByOthers(platform, root);
+      if (java.nio.file.Files.isDirectory(home.trustedKeys())) {
+        refuseWritableByOthers(platform, home.trustedKeys());
+      }
       return;
     }
     if (java.nio.file.Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
@@ -175,6 +179,37 @@ final class Bootstrap implements AutoCloseable {
       }
     } catch (java.io.IOException e) {
       LOG.debug("cannot create {}: {}", root, e.getMessage());
+    }
+  }
+
+  /**
+   * GHSA-prvv group 52: whoever may write to the home or its {@code keys/trusted} folder can add a
+   * signing key jrsctl trusts, or a {@code home.redirect}, so such a folder is refused before
+   * anything is read from it, with exit 2 and the way to restrict it.
+   *
+   * @throws ConfigException when another account may write there
+   */
+  static void refuseWritableByOthers(Platform platform, java.nio.file.Path dir) {
+    boolean open;
+    try {
+      open = platform.files().isWritableByOthers(dir);
+    } catch (java.io.IOException | UnsupportedOperationException e) {
+      LOG.debug("cannot read the access rules of {}: {}", dir, e.getMessage());
+      return;
+    }
+    if (open) {
+      throw new ConfigException(
+          dir.toAbsolutePath()
+              + " can be written by accounts other than its owner; they could add a key jrsctl"
+              + " trusts or redirect its state",
+          platform.os() == Platform.OsFamily.WINDOWS
+              ? "restrict it to your account, SYSTEM and Administrators (icacls \""
+                  + dir.toAbsolutePath()
+                  + "\" /inheritance:r /grant:r \"%USERNAME%\":(OI)(CI)F), or choose another home"
+                  + " with --home; nothing was changed"
+              : "chmod go-w \""
+                  + dir.toAbsolutePath()
+                  + "\" (or chmod 700), or choose another home with --home; nothing was changed");
     }
   }
 

@@ -311,6 +311,36 @@ public final class WindowsFileOps extends DefaultFileOps {
     applyOwner(path, permissions.owner());
   }
 
+  /** The grants that let an account add, replace or remove entries, or change who may. */
+  private static final Set<AclEntryPermission> WRITE_GRANTS =
+      EnumSet.of(
+          AclEntryPermission.WRITE_DATA,
+          AclEntryPermission.APPEND_DATA,
+          AclEntryPermission.DELETE_CHILD,
+          AclEntryPermission.WRITE_ACL,
+          AclEntryPermission.WRITE_OWNER);
+
+  @Override
+  public boolean isWritableByOthers(Path dir) throws IOException {
+    AclFileAttributeView view = Files.getFileAttributeView(dir, AclFileAttributeView.class);
+    if (view == null) {
+      return false;
+    }
+    String owner = view.getOwner().getName().toLowerCase(Locale.ROOT);
+    for (AclEntry entry : view.getAcl()) {
+      if (entry.type() != AclEntryType.ALLOW
+          || entry.flags().contains(AclEntryFlag.INHERIT_ONLY)
+          || java.util.Collections.disjoint(entry.permissions(), WRITE_GRANTS)) {
+        continue;
+      }
+      String principal = entry.principal().getName().toLowerCase(Locale.ROOT);
+      if (!principal.equals(owner) && !trustedPrincipals().contains(principal)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @Override
   public boolean isOwnerOnly(Path file) throws IOException {
     AclFileAttributeView view = Files.getFileAttributeView(file, AclFileAttributeView.class);
