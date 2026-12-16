@@ -1038,6 +1038,46 @@ class DefaultExportImportOperationsTest {
         .isEmpty();
     assertThat(DefaultExportImportOperations.newContentUris(Optional.empty(), Optional.of("acme")))
         .containsExactly("/organizations/acme");
+    // GA review #60: an organisation import's uris lie under that organisation's folder
+    assertThat(
+            DefaultExportImportOperations.newContentUris(of.apply(repository), Optional.of("acme")))
+        .containsExactly("/organizations/acme/a", "/organizations/acme/b");
+  }
+
+  /** GA review #60: uris relative to an organisation resolve under its folder, once. */
+  @Test
+  void should_resolve_uris_against_the_organisation_folder() {
+    assertThat(DefaultExportImportOperations.inOrganization("/public", Optional.empty()))
+        .isEqualTo("/public");
+    assertThat(DefaultExportImportOperations.inOrganization("/public", Optional.of("org1")))
+        .isEqualTo("/organizations/org1/public");
+    assertThat(DefaultExportImportOperations.inOrganization("/", Optional.of("org1")))
+        .isEqualTo("/organizations/org1");
+    assertThat(
+            DefaultExportImportOperations.inOrganization(
+                "/organizations/org1/public", Optional.of("org1")))
+        .isEqualTo("/organizations/org1/public");
+  }
+
+  /** GA review #60: the snapshot of an organisation import covers the organisation's folders. */
+  @Test
+  void should_snapshot_the_organisation_folders_the_sidecar_names() throws IOException {
+    sidecar(List.of("/public"), false);
+    adapter.existing = Optional.of(Set.of("/organizations/org1/public"));
+    List<String> warnings = new java.util.ArrayList<>();
+
+    Optional<ExportRequest> request =
+        DefaultExportImportOperations.snapshotRequest(
+            Sidecar.read(Sidecar.pathFor(archive)),
+            true,
+            tmp.resolve("snap.zip"),
+            adapter,
+            warnings,
+            Optional.of("org1"),
+            false);
+
+    assertThat(request).isPresent();
+    assertThat(request.get().uris()).containsExactly("/organizations/org1/public");
   }
 
   @Test

@@ -721,8 +721,10 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
     }
     List<String> missing = new ArrayList<>();
     for (String uri : sortedUris(request)) {
-      if (!uri.equals("/") && !adapter.resourceExists(uri)) {
-        missing.add(uri);
+      // GA review #60: with --organization the uris are relative to the organisation's folder
+      String onServer = inOrganization(uri, request.organization());
+      if (!onServer.equals("/") && !adapter.resourceExists(onServer)) {
+        missing.add(onServer);
       }
     }
     if (!missing.isEmpty()) {
@@ -775,7 +777,9 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
     if (sidecar.isPresent()) {
       Sidecar.Flags flags = sidecar.get().flags();
       if (!flags.fullServer() && flags.scope() == ExportRequest.Scope.REPOSITORY) {
-        uris.addAll(flags.uris());
+        for (String u : flags.uris()) {
+          uris.add(inOrganization(u, organization));
+        }
       }
       usersRoles = flags.includeUsersRoles();
       access = flags.includeAccessEvents();
@@ -836,7 +840,7 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
     if (sidecar.isPresent()) {
       Sidecar.Flags flags = sidecar.get().flags();
       if (!flags.fullServer() && flags.scope() == ExportRequest.Scope.REPOSITORY) {
-        uris.addAll(flags.uris());
+        flags.uris().forEach(u -> uris.add(inOrganization(u, organization)));
       }
     }
     if (organization.isPresent() && (uris.isEmpty() || uris.contains("/"))) {
@@ -847,6 +851,25 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
       return List.of();
     }
     return List.copyOf(uris);
+  }
+
+  /**
+   * Where {@code uri} lies on the server when it is relative to {@code organization} (GA review
+   * #60): an archive scoped to an organisation names its resources from that organisation's folder,
+   * and an import with {@code --organization} puts them there, so {@code /public} means {@code
+   * /organizations/<id>/public}. A uri already under that folder, or no organisation, is left as it
+   * is. Only a top-level organisation's folder ({@code /organizations/<id>}) is known here, as
+   * everywhere else in this class.
+   */
+  static String inOrganization(String uri, Optional<String> organization) {
+    if (organization.isEmpty()) {
+      return uri;
+    }
+    String root = "/organizations/" + organization.get();
+    if (uri.equals(root) || uri.startsWith(root + "/")) {
+      return uri;
+    }
+    return uri.equals("/") ? root : root + (uri.startsWith("/") ? uri : "/" + uri);
   }
 
   /** The key alias the sidecar beside {@code archive} records, when there is one to read. */
