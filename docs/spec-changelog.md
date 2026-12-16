@@ -1,5 +1,11 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-16 (recursive delete, path matching and vendor arguments; GHSA-qm83 groups 47, 48, 107)
+
+- Recursive deletes (staging, snapshots, bundles, archives, the Tomcat cache clear, rendered configuration copies) remove an NTFS junction as a link and never empty the folder it points at.
+- A Tomcat directory is found in a command line or a service definition only at path boundaries: `/opt/tomcat` no longer claims `/opt/tomcat9`'s JVM or service in stop checks and `init`.
+- A vendor wrapper is not launched when an argument holds a character it cannot pass on intact (Linux: a blank or `* ? [`, also in the path of `js-import.sh`/`js-export.sh`; Windows: `"` or `%`); the step fails as not started, naming the option but not the value.
+
 ## Draft 1.2 amendment — 2026-12-16 (a failed passwords dry run is a refusal; GA review group 118)
 
 - `passwords migrate`: `migrate-passwords-dry-run` runs the vendor dry run as its precheck, so a failure (database unreachable, wrong password in `default_master.properties`) ends the run as a precheck refusal, exit 2, nothing changed, instead of exit 3 reported as rolled back.
