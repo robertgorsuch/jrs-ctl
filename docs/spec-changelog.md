@@ -65,6 +65,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (the adopted-export record outlives a rollback; GA review #71)
+
+- §10: `adopt-full-export`'s compensation keeps the record of the operator's export once `vendor-upgrade.started` exists, so `rollback --restore-database` still finds the export it must rebuild from; before the launch it removes the record as before.
+
 ## Draft 1.2 amendment — 2026-12-16 (the vendor upgrade needs Ant's BUILD SUCCESSFUL; GA review #76)
 
 - §7.4, §10: `run-vendor-upgrade` counts as finished only when the script printed Ant's `BUILD SUCCESSFUL`; the wrappers exit 0 whatever Ant did, so an exit 0 without the banner is a failure that rolls back to point B.

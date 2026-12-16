@@ -53,8 +53,10 @@ final class BackupSteps {
    * {@code record-upgrade} and the rollback plan find it, without copying a file that may not fit
    * under the home (field test 2, U3). Invariants: the archive itself is never written to; the
    * precheck refuses a file that is not a JasperReports Server export (no {@code index.xml});
-   * re-execution rewrites the same record; compensation removes it; the hash recorded here is
-   * checked again right before the vendor run.
+   * re-execution rewrites the same record; compensation removes it until the vendor script has been
+   * launched and keeps it from then on, because {@code rollback --restore-database} rebuilds the
+   * repository from that export (GA review #71); the hash recorded here is checked again right
+   * before the vendor run.
    */
   static final class AdoptFullExport implements Step {
     private final UpgradeRuntime rt;
@@ -140,8 +142,20 @@ final class BackupSteps {
 
     @Override
     public StepResult compensate(Context ctx, EventSink out) {
+      SnapshotSet set = in.snapshots(ctx);
+      if (Files.exists(set.vendorStarted())) {
+        Logs.info(
+            rt,
+            ctx,
+            out,
+            this,
+            "the vendor upgrade was launched, so the record of "
+                + export()
+                + " is kept for rollback --restore-database");
+        return StepResult.ok();
+      }
       try {
-        Files.deleteIfExists(in.snapshots(ctx).externalRecord());
+        Files.deleteIfExists(set.externalRecord());
         return StepResult.ok();
       } catch (IOException e) {
         return Failures.recoverable(

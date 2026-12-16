@@ -246,8 +246,35 @@ class UpgradeStepIdempotencyTest {
 
       assertCompensationConverges(f, plan, "r-ac", "adopt-full-export");
 
-      assertThat(SnapshotSet.of(f.fake.home, "r-ac", f.os).externalExport()).isEmpty();
+      // the whole plan ran, so the vendor script was launched and the record stays (GA review #71)
+      assertThat(SnapshotSet.of(f.fake.home, "r-ac", f.os).externalExport()).isPresent();
       assertThat(export).exists();
+    }
+  }
+
+  /** GA review #71: once the vendor script ran, the restore needs the record to find the export. */
+  @Test
+  void should_keep_the_adopted_export_record_when_the_vendor_upgrade_was_launched()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path export = f.fakeExport("earlier.zip");
+      Plan plan = f.ops().planUpgrade(newdb(f).withExistingExport(export));
+      Context ctx = start(f, plan, "r-ak");
+      Idempotency.runUpTo(plan, ctx, "adopt-full-export", f.events::add);
+      SnapshotSet set = SnapshotSet.of(f.fake.home, "r-ak", f.os);
+      Step step = Idempotency.step(plan, "adopt-full-export");
+      Idempotency.compensateOk(step, ctx, f.events::add);
+      assertThat(set.externalExport()).isEmpty();
+
+      Idempotency.executeOk(step, ctx, f.events::add);
+      Files.writeString(set.vendorStarted(), "js-upgrade-newdb\n", StandardCharsets.UTF_8);
+
+      StepResult result =
+          Idempotency.step(plan, "adopt-full-export").compensate(ctx, f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Ok.class);
+      assertThat(set.externalExport()).isPresent();
+      assertThat(set.resolveFullExport()).isEqualTo(export);
     }
   }
 
