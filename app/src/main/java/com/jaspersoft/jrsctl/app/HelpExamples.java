@@ -334,8 +334,12 @@ final class HelpExamples {
         "upgrade rollback",
         List.of(
             new Example(
-                "Put the files of an upgrade back (restore the database from your backup first)",
-                "jrsctl upgrade rollback <run-id> --to-point B")));
+                "samedb: put the files back (restore the database from your own backup first)",
+                "jrsctl upgrade rollback <run-id> --to-point B"),
+            new Example(
+                "newdb, the default: also rebuild the old database from the export taken before"
+                    + " the upgrade",
+                "jrsctl upgrade rollback <run-id> --to-point B --restore-database")));
     m.put(
         "repository load",
         List.of(

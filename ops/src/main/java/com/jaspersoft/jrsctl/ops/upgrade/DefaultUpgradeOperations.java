@@ -59,12 +59,13 @@ import java.util.Optional;
  * Builds the upgrade and rollback plans of spec §10. Invariants: planning reads the installation,
  * the target package and the state store but mutates neither the server nor the installation (it
  * may re-pack a hotfix bundle copy under {@code runs/upgrade-reapply/} for embedding); the upgrade
- * plan always carries the five phases in spec order, the {@code confirm-db-backup} step and the
- * files-only rollback sentence of spec §10.1 in both modes (ADR-0012: {@code newdb} drops and
- * recreates the repository database, so neither mode's database change can be undone by jrsctl); an
- * upgrade path the compat matrix does not list is refused at planning time with exit code 6
- * whenever the server is reachable; the fingerprint covers the server identity, the target package
- * contents, the resolved configuration and the target version and mode.
+ * plan always carries the five phases in spec order; {@code samedb} plans carry the {@code
+ * confirm-db-backup} step and the files-only rollback sentence of spec §10.1, because the in-place
+ * migration is not undone by an export, while {@code newdb} plans carry its own export as the
+ * backup and say that {@code rollback --restore-database} rebuilds the database from it (ADR-0012,
+ * ADR-0029); an upgrade path the compat matrix does not list is refused at planning time with exit
+ * code 6 whenever the server is reachable; the fingerprint covers the server identity, the target
+ * package contents, the resolved configuration and the target version and mode.
  */
 public final class DefaultUpgradeOperations implements UpgradeOperations {
 
