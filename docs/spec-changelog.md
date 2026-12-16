@@ -32,6 +32,10 @@
 - Every command refuses (exit 2, nothing changed) an existing jrsctl home, or its `keys/trusted` folder, that accounts other than the owner, SYSTEM and Administrators may write to (group or other write on Linux).
 - Making a home or a secret file owner-only fails with an error when `icacls` fails or the result is not owner-only, instead of logging at DEBUG.
 - Owner-only checks on Windows recognise SYSTEM and Administrators by their SIDs, so a localized Windows no longer refuses restricted secret files.
+## Draft 1.2 amendment — 2026-12-16 (release and CI supply chain; GHSA-mp7v groups 246, 249)
+
+- §11.1 release: before publishing, the release job verifies every `.sig` against the committed `jaspersoft-publisher.pub` (`scripts/VerifyArtifacts.java`) and fails on a missing or non-verifying signature.
+- The Claude review workflow loads its plugin marketplace from a pinned commit of `anthropics/claude-code` instead of the moving default branch.
 
 ## Draft 1.2 amendment — 2026-12-16 (a failed passwords dry run is a refusal; GA review group 118)
 
