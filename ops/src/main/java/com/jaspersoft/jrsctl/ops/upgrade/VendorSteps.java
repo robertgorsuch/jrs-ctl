@@ -134,12 +134,13 @@ final class VendorSteps {
    * such file, and jrsctl runs the vendor script as its own account, so without this step {@code
    * setup.xml}'s {@code create-ks} makes a new keystore, silently when {@code BUILDOMATIC_MODE} is
    * not {@code interactive}, and every password the repository holds becomes undecryptable. The
-   * step writes the file into the target buildomatic: a verbatim copy of the installation's own
-   * when it has one, else {@code ks}/{@code ksp} from where the adapter found {@code .jrsks} and
-   * {@code .jrsksp}. Invariants: a file already there is kept under the run directory and put back
-   * by compensation; a file this step wrote where none was is removed by compensation; both are
-   * idempotent; when no location is known the precheck refuses, because the vendor script would
-   * then create a keystore.
+   * step writes {@code ks}/{@code ksp} into the target buildomatic from the keystore {@link
+   * KeystoreInspector} resolves for the server, which reads the server's own {@code
+   * WEB-INF/classes/keystore.init.properties} first; a verbatim copy of the installed buildomatic's
+   * file could name another keystore than the one the server uses (GA review #68). Invariants: a
+   * file already there is kept under the run directory and put back by compensation; a file this
+   * step wrote where none was is removed by compensation; both are idempotent; when no location is
+   * known the precheck refuses, because the vendor script would then create a keystore.
    */
   static final class StageKeystoreInit implements Step {
 
@@ -160,10 +161,6 @@ final class VendorSteps {
 
     private Path target() {
       return buildomaticDir().resolve(KeystoreInspector.INIT_PROPERTIES);
-    }
-
-    private Path installedFile() {
-      return in.installedBuildomatic().resolve(KeystoreInspector.INIT_PROPERTIES);
     }
 
     private Path backup(Context ctx) {
@@ -193,20 +190,27 @@ final class VendorSteps {
 
     @Override
     public String detail() {
-      return target()
-          + (Files.isRegularFile(installedFile())
-              ? " (copy of " + installedFile() + ")"
-              : " (ks/ksp from the keystore the server uses)");
+      return target() + " (ks/ksp from the keystore the server uses)";
+    }
+
+    /** The server's keystore as the adapter's {@link KeystoreInspector} resolves it. */
+    private KeystoreInfo serverKeystore() {
+      return rt.services().adapter().get().keystore();
+    }
+
+    /** The server's own file, the first place the inspector looks. */
+    private Path serverInitFile() {
+      return in.webappDir()
+          .resolve("WEB-INF")
+          .resolve("classes")
+          .resolve(KeystoreInspector.INIT_PROPERTIES);
     }
 
     /** Where the file's content comes from; empty when no keystore location is known. */
     private Optional<Source> source() {
-      if (Files.isRegularFile(installedFile())) {
-        return Optional.of(new Source.Copy(installedFile()));
-      }
       KeystoreInfo info;
       try {
-        info = rt.services().adapter().get().keystore();
+        info = serverKeystore();
       } catch (JrsUnreachableException | RestException e) {
         return Optional.empty();
       }
@@ -219,9 +223,7 @@ final class VendorSteps {
       return Optional.of(new Source.Locations(ks, ksp));
     }
 
-    private sealed interface Source permits Source.Copy, Source.Locations {
-      record Copy(Path file) implements Source {}
-
+    private sealed interface Source permits Source.Locations {
       record Locations(Path ks, Path ksp) implements Source {}
     }
 
@@ -238,15 +240,20 @@ final class VendorSteps {
             "grant jrsctl write access to the target package");
       }
       if (source().isEmpty()) {
+        String reason;
+        try {
+          reason = serverKeystore().reason().orElse("no .jrsks found");
+        } catch (JrsUnreachableException | RestException e) {
+          reason = "the server could not be asked: " + e.getMessage();
+        }
         return CheckResult.fail(
-            "no keystore location is known: neither "
-                + installedFile()
-                + " nor the server's .jrsks could be found, so the vendor upgrade script would"
-                + " create a new keystore and the repository's passwords would become"
-                + " undecryptable",
+            "the server's keystore cannot be found ("
+                + reason
+                + "), so the vendor upgrade script would create a new keystore and the"
+                + " repository's passwords would become undecryptable",
             "set server.runAsUser to the account that installed the server, or write ks= and"
                 + " ksp= into "
-                + installedFile()
+                + serverInitFile()
                 + " (security guide: keystore.init.properties)");
       }
       return CheckResult.pass();
@@ -258,7 +265,7 @@ final class VendorSteps {
       if (source.isEmpty()) {
         return Failures.recoverable(
             "no keystore location is known; the vendor script would create a new keystore",
-            "set server.runAsUser to the installing account or write " + installedFile());
+            "set server.runAsUser to the installing account or write " + serverInitFile());
       }
       Path target = target();
       Path backup = backup(ctx);
@@ -271,7 +278,6 @@ final class VendorSteps {
         }
         Path tmp = target.resolveSibling(KeystoreInspector.INIT_PROPERTIES + ".jrsctl-tmp");
         switch (source.get()) {
-          case Source.Copy c -> Files.copy(c.file(), tmp, StandardCopyOption.REPLACE_EXISTING);
           case Source.Locations l -> {
             // Properties.store escapes the paths (backslashes, colons) but also stamps the
             // current time as a comment, which would make every re-execution write different
@@ -299,7 +305,6 @@ final class VendorSteps {
             out,
             this,
             switch (source.get()) {
-              case Source.Copy c -> "copied " + c.file() + " to " + target;
               case Source.Locations l ->
                   "wrote " + target + " (ks=" + l.ks() + ", ksp=" + l.ksp() + ")";
             });
