@@ -59,7 +59,7 @@ drives the packaged jar the way an operator would.
   sources, so a deprecation that the new dependency introduces under `-Werror` shows up in CI's
   fresh checkout and not on your machine.
 - Coverage: `verify` fails a module whose line coverage falls below the `jacoco.line.minimum`
-  in its own pom (core 0.80, ops 0.78, the others unset). The report is at
+  in its own pom (core 0.80, jrs 0.78, ops 0.80; `app`, `dist` and `acceptance` have none). The report is at
   `<module>/target/site/jacoco/index.html`. Raise the floor when you raise the coverage; never
   lower it to make a build pass.
 - What is stale: `scripts\mvn.cmd -N versions:display-dependency-updates` and
