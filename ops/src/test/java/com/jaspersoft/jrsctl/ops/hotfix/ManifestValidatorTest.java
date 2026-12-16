@@ -150,6 +150,51 @@ class ManifestValidatorTest {
     assertThat(HotfixPaths.pathProblems("webapps/x/y.jar")).isEmpty();
   }
 
+  /** GHSA-7g9m group 268: sql, rollback and check paths cannot leave the unpacked bundle. */
+  @Test
+  void should_reject_sql_rollback_and_check_paths_that_leave_the_bundle() {
+    String sql =
+        ", \"sql\": [ { \"db\": \"postgresql\", \"file\": \"%s\", \"sha256\": \""
+            + SHA
+            + "\", \"idempotent\": true, \"rollbackFile\": \"%s\", \"rollbackSha256\": \""
+            + SHA
+            + "\" } ]";
+    assertThat(
+            problems(
+                manifest(
+                    "",
+                    "required",
+                    "snapshot",
+                    sql.formatted("sql/../../common/fix.sql", "sql/postgresql/1-rb.sql"))))
+        .isNotEmpty();
+    assertThat(
+            problems(
+                manifest(
+                    "",
+                    "required",
+                    "snapshot",
+                    sql.formatted("sql/postgresql/1.sql", "sql/../../x/rb.sql"))))
+        .isNotEmpty();
+    assertThat(
+            problems(
+                manifest(
+                    "",
+                    "required",
+                    "snapshot",
+                    sql.formatted("sql/postgresql/1.sql", "sql/postgresql/1-rb.sql"))))
+        .isEmpty();
+    assertThat(
+            problems(
+                manifest(
+                    "",
+                    "required",
+                    "snapshot",
+                    ", \"checks\": [ { \"file\": \"checks/../../c.json\", \"sha256\": \""
+                        + SHA
+                        + "\" } ]")))
+        .isNotEmpty();
+  }
+
   @Test
   void should_reject_replaces_entry_when_it_is_not_a_plain_file_name() {
     String json =
