@@ -245,13 +245,21 @@ class Phase8HotfixCrashRecoveryTest {
   }
 
   private static String waitAndKill(Fixture f, Cli.Running running) throws Exception {
+    // One poll answers both questions and the id is kept from it: a second `runs list` can come
+    // back empty (a poll that fails reads as no runs), which made a later get(0) throw.
+    String[] found = new String[1];
     waitUntil(
         "a pending run in " + f.home,
         STEP_TIMEOUT,
-        () ->
-            !f.pendingRuns().isEmpty()
-                && f.runningCount(f.pendingRuns().get(0), "run-postchecks") >= 1);
-    String runId = f.pendingRuns().get(0);
+        () -> {
+          List<String> pending = f.pendingRuns();
+          if (!pending.isEmpty() && f.runningCount(pending.get(0), "run-postchecks") >= 1) {
+            found[0] = pending.get(0);
+            return true;
+          }
+          return false;
+        });
+    String runId = found[0];
     waitUntil(
         "the postcheck request",
         STEP_TIMEOUT,
