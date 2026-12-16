@@ -14,7 +14,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -34,7 +37,11 @@ import java.util.Optional;
  * reports as exit 4. The drop goes through the configured JDBC connection by name, never through
  * {@code js-ant drop-js-db}, so a stale or edited properties file cannot redirect it; a schema that
  * is already gone is a no-op, which makes the compensation idempotent. A one-line marker written
- * before these states existed reads as {@code created}.
+ * before these states existed reads as {@code created}. The marker also holds the SHA-256 of the
+ * admin URL the schema was created through (not the URL itself, which may carry connection
+ * parameters); a compensation whose admin URL hashes differently, or a marker without the hash,
+ * refuses, so a config change between the run and its recovery cannot point the drop at another
+ * server (GA review #89).
  */
 final class SchemaDrop {
 
@@ -62,18 +69,34 @@ final class SchemaDrop {
 
   private static final String STATE = "state=";
   private static final String ABSENT_AT = "absentAt=";
+  private static final String SERVER = "server=sha256:";
 
   /**
-   * Writes the marker naming {@code schema} in {@code state}, seen absent at {@code absentAt}, and
-   * forces it to disk.
+   * Writes the marker naming {@code schema} in {@code state}, seen absent at {@code absentAt} on
+   * the server reached through {@code adminUrl}, and forces it to disk.
    */
-  static void record(Context ctx, String schema, State state, Instant absentAt) throws IOException {
+  static void record(Context ctx, String schema, State state, Instant absentAt, String adminUrl)
+      throws IOException {
+    write(ctx, schema, state, absentAt, Optional.of(serverHash(adminUrl)));
+  }
+
+  private static void write(
+      Context ctx, String schema, State state, Instant absentAt, Optional<String> server)
+      throws IOException {
     Path marker = marker(ctx);
     Files.createDirectories(marker.getParent());
     String nl = System.lineSeparator();
     Files.writeString(
         marker,
-        schema + nl + STATE + state.token() + nl + ABSENT_AT + absentAt + nl,
+        schema
+            + nl
+            + STATE
+            + state.token()
+            + nl
+            + ABSENT_AT
+            + absentAt
+            + nl
+            + server.map(h -> SERVER + h + nl).orElse(""),
         StandardCharsets.UTF_8);
     Durability.sync(marker);
     Durability.syncDirectory(marker.getParent());
@@ -91,7 +114,26 @@ final class SchemaDrop {
             .findFirst()
             .map(l -> Instant.parse(l.substring(ABSENT_AT.length())))
             .orElse(Instant.EPOCH);
-    record(ctx, schema.get(), state, absentAt);
+    write(ctx, schema.get(), state, absentAt, server(ctx));
+  }
+
+  /** The hash of the admin URL the schema was created through; empty in a pre-3.0 marker. */
+  static Optional<String> server(Context ctx) {
+    return lines(ctx).stream()
+        .filter(l -> l.startsWith(SERVER))
+        .findFirst()
+        .map(l -> l.substring(SERVER.length()));
+  }
+
+  static String serverHash(String adminUrl) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256")
+                  .digest(adminUrl.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 is required by every Java runtime", e);
+    }
   }
 
   /** Removes the marker: the vendor target failed and the schema is not on the server. */
@@ -168,6 +210,27 @@ final class SchemaDrop {
               + "; if "
               + schema
               + " is this run's and nothing uses it, have the DBA drop it by name ("
+              + dropSql
+              + ")");
+    }
+    Optional<String> server = server(ctx);
+    if (server.isEmpty() || !server.get().equals(serverHash(in.catalog().adminUrl()))) {
+      return Steps.recoverable(
+          "refusing to drop schema "
+              + schema
+              + ": "
+              + (server.isEmpty()
+                  ? "the run's marker does not record which database server it was created on"
+                  : "the configured database server ("
+                      + in.catalog().adminUrl()
+                      + ") is not the one this run created it on")
+              + ", so the drop could reach the wrong server; the DBA drops it by name on the"
+              + " server the run used with "
+              + dropSql,
+          "restore the database settings the run used and run jrsctl runs recover <runId>"
+              + " --rollback, or have the DBA drop "
+              + schema
+              + " by name on that server ("
               + dropSql
               + ")");
     }

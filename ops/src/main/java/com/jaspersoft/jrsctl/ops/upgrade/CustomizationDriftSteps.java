@@ -81,7 +81,7 @@ final class CustomizationDriftSteps {
         Optional<Snapshot> snapshot =
             rt.snapshots()
                 .find(
-                    DefaultCustomizationOperations.runIdFor(file),
+                    DefaultCustomizationOperations.snapshotRunId(c),
                     DefaultCustomizationOperations.STEP);
         if (snapshot.isEmpty() || snapshot.get().manifest().entries().isEmpty()) {
           return false;

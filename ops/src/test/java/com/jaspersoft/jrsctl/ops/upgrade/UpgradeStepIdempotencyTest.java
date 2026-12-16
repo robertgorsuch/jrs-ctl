@@ -1231,6 +1231,63 @@ class UpgradeStepIdempotencyTest {
     }
   }
 
+  /** A registered customization under the source Tomcat, and a plan into the new Tomcat. */
+  private static Step registryMove(UpgradeFixture f) {
+    f.store()
+        .registerCustomization(
+            new com.jaspersoft.jrsctl.core.state.Customization(
+                f.tomcatDir.resolve("webapps").resolve(f.webappName).resolve("custom.properties"),
+                "0".repeat(64),
+                Optional.empty(),
+                java.time.Instant.EPOCH));
+    return Idempotency.step(
+        f.ops().planUpgrade(UpgradePlanTest.withNewTomcat(f)),
+        CustomizationRegistrySteps.MOVE_TO_TARGET);
+  }
+
+  private static List<Path> registeredPaths(UpgradeFixture f) {
+    return f.store().customizations().stream()
+        .map(c -> c.path().toAbsolutePath().normalize())
+        .toList();
+  }
+
+  @Test
+  void should_move_each_row_once_when_move_customization_registry_executes_twice()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      Step step = registryMove(f);
+      Context ctx = f.ctx("r-mcr-e");
+
+      Idempotency.executeOk(step, ctx, f.events::add);
+      Idempotency.executeOk(step, ctx, f.events::add);
+
+      assertThat(registeredPaths(f))
+          .containsExactly(
+              f.newTomcatDir
+                  .resolve("webapps")
+                  .resolve(f.webappName)
+                  .resolve("custom.properties")
+                  .toAbsolutePath()
+                  .normalize());
+    }
+  }
+
+  @Test
+  void should_move_each_row_back_once_when_move_customization_registry_compensates_twice()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      Step step = registryMove(f);
+      List<Path> before = registeredPaths(f);
+      Context ctx = f.ctx("r-mcr-c");
+      Idempotency.executeOk(step, ctx, f.events::add);
+
+      Idempotency.compensateOk(step, ctx, f.events::add);
+      Idempotency.compensateOk(step, ctx, f.events::add);
+
+      assertThat(registeredPaths(f)).isEqualTo(before);
+    }
+  }
+
   // ---------------------------------------------------------------- rollback plan
 
   @Test

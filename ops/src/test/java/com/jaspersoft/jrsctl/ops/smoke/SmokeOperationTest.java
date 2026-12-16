@@ -4,9 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jaspersoft.jrsctl.core.engine.CancellationToken;
+import com.jaspersoft.jrsctl.core.engine.Context;
+import com.jaspersoft.jrsctl.core.engine.Plan;
+import com.jaspersoft.jrsctl.core.engine.RunOptions;
+import com.jaspersoft.jrsctl.core.engine.RunOutcome;
+import com.jaspersoft.jrsctl.core.engine.Runner;
 import com.jaspersoft.jrsctl.core.engine.Sleeper;
+import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.event.EventSink;
 import com.jaspersoft.jrsctl.jrs.api.Handles;
+import com.jaspersoft.jrsctl.jrs.api.JrsAdapter;
 import com.jaspersoft.jrsctl.ops.FakeServices;
 import com.jaspersoft.jrsctl.ops.ReportItem;
 import com.jaspersoft.jrsctl.ops.ReportItem.Status;
@@ -157,20 +164,6 @@ class SmokeOperationTest {
     }
   }
 
-  @Test
-  void should_report_the_mutating_probe_cancelled_when_the_token_is_cancelled() throws Exception {
-    try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {
-      CancellationToken token = new CancellationToken();
-      token.cancel("operator");
-
-      SmokeReport report = op(fake).run(new SmokeOptions(true), token);
-
-      ReportItem mutating = byName(report).get("mutating");
-      assertThat(mutating.status()).isEqualTo(Status.FAIL);
-      assertThat(mutating.detail()).contains("cancelled");
-    }
-  }
-
   /** Books every requested sleep and cancels the token on the first one, like Ctrl-C mid-wait. */
   static final class CancellingSleeper implements Sleeper {
     private final CancellationToken token;
@@ -192,25 +185,48 @@ class SmokeOperationTest {
     try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {
       fake.unreachable = true;
 
-      SmokeReport report = op(fake).run(new SmokeOptions(true));
+      SmokeReport report = op(fake).run(SmokeOptions.DEFAULT);
 
       Map<String, ReportItem> items = byName(report);
       assertThat(items.get("server").status()).isEqualTo(Status.FAIL);
       assertThat(items.get("login").status()).isEqualTo(Status.SKIP);
-      assertThat(items.get("mutating").status()).isEqualTo(Status.SKIP);
       assertThat(report.exitCode()).isEqualTo(2);
     }
   }
 
+  /** GA review #44: the report never mutates; --mutating is a plan the caller runs. */
   @Test
-  void should_create_run_and_remove_smoke_folder_when_mutating() throws Exception {
+  void should_send_no_mutation_from_the_report() throws Exception {
     try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {
-      SmokeReport report = op(fake).run(new SmokeOptions(true));
+      SmokeReport report = op(fake).run(SmokeOptions.DEFAULT);
 
-      ReportItem item = byName(report).get("mutating");
-      assertThat(item.status()).as(item.toString()).isEqualTo(Status.PASS);
-      assertThat(report.runId()).isPresent();
-      String folder = SmokePlan.folderUri(report.runId().get());
+      assertThat(byName(report)).doesNotContainKey("mutating");
+      assertThat(report.runId()).isEmpty();
+      assertThat(fake.adapter.calls)
+          .noneMatch(c -> c.startsWith("createFolder") || c.startsWith("deleteResource"));
+    }
+  }
+
+  private static RunOutcome runMutating(FakeServices fake, String key, String runId) {
+    Plan plan = op(fake).planMutating(key);
+    Context ctx =
+        new Context(
+            runId,
+            fake.home,
+            fake.platform,
+            new CancellationToken(),
+            Map.of(JrsAdapter.class, fake.adapter));
+    return new Runner(fake.stateStore(), e -> {}, fake.clock, Sleeper.none())
+        .run(plan, ctx, plan.fingerprint(), RunOptions.DEFAULT);
+  }
+
+  @Test
+  void should_create_run_and_remove_smoke_folder_when_the_mutating_plan_runs() throws Exception {
+    try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {
+      RunOutcome outcome = runMutating(fake, "k1", "r-smoke-1");
+
+      assertThat(outcome).isInstanceOf(RunOutcome.Succeeded.class);
+      String folder = SmokePlan.folderUri("k1");
       assertThat(fake.adapter.calls)
           .containsSubsequence(
               "createFolder " + folder,
@@ -218,7 +234,6 @@ class SmokeOperationTest {
               "runReportToPdf " + folder + "/" + SmokePlan.REPORT_LABEL,
               "deleteResource " + folder);
       assertThat(fake.adapter.folders.get("/temp")).doesNotContain(folder);
-      assertThat(fake.stateStore().run(report.runId().get())).isPresent();
       assertThat(fake.stateStore().pendingRuns()).isEmpty();
     }
   }
@@ -228,13 +243,26 @@ class SmokeOperationTest {
     try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {
       fake.adapter.reportBytes = new byte[10];
 
-      SmokeReport report = op(fake).run(new SmokeOptions(true));
+      RunOutcome outcome = runMutating(fake, "k2", "r-smoke-2");
 
-      ReportItem item = byName(report).get("mutating");
-      assertThat(item.status()).isEqualTo(Status.FAIL);
-      String folder = SmokePlan.folderUri(report.runId().get());
+      assertThat(outcome).isInstanceOf(RunOutcome.RolledBack.class);
+      String folder = SmokePlan.folderUri("k2");
       assertThat(fake.adapter.folders.get("/temp")).doesNotContain(folder);
       assertThat(fake.adapter.calls).contains("deleteResource " + folder);
+    }
+  }
+
+  @Test
+  void should_rebuild_the_same_mutating_plan_from_the_same_key() throws Exception {
+    try (FakeServices fake = FakeServices.in(tmp.resolve("home")).yaml(YAML)) {
+      Plan first = op(fake).planMutating("k3");
+      Plan again = op(fake).planMutating("k3");
+
+      assertThat(again.planId()).isEqualTo(first.planId());
+      assertThat(again.fingerprint()).isEqualTo(first.fingerprint());
+      assertThat(again.steps())
+          .extracting(Step::id)
+          .isEqualTo(first.steps().stream().map(Step::id).toList());
     }
   }
 }

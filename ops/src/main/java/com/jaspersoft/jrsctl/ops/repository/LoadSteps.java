@@ -8,6 +8,7 @@ import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.Event;
 import com.jaspersoft.jrsctl.core.event.EventSink;
 import com.jaspersoft.jrsctl.core.json.Json;
+import com.jaspersoft.jrsctl.core.platform.Durability;
 import com.jaspersoft.jrsctl.core.secrets.SecretException;
 import com.jaspersoft.jrsctl.core.state.AuditActor;
 import com.jaspersoft.jrsctl.jrs.strategy.ExportIndex;
@@ -28,11 +29,17 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * The steps of {@code repository load} (spec §10.5, ADR-0052). Invariants: the four read-only
@@ -59,6 +66,7 @@ final class LoadSteps {
   static final String IMPORT_EXPORT = "import-export";
   static final String RECORD_LOAD = "record-load";
   static final String RECORD_FILE = "repository-load.json";
+  static final String MASTER_PIN = "master-properties.sha256";
   static final String AUDIT_COMPLETED = "repository.load.completed";
 
   /**
@@ -140,8 +148,42 @@ final class LoadSteps {
       return StepResult.ok();
     }
 
-    /** The checks every vendor step shares: the tools and the Java they run with. */
-    CheckResult common() {
+    /**
+     * The checks every vendor step shares: the tools, the Java they run with, and the buildomatic's
+     * {@code default_master.properties} as the run first used it. The preflight steps that read it
+     * are not repeated by a resume, and {@code runs recover} rebuilds the plan from the file as it
+     * is now, so the run pins the file's hash in its directory when {@code render-config} starts
+     * and every later vendor step compares with that pin; before the pin, the comparison is with
+     * the plan's own reading (GA review #88).
+     */
+    CheckResult common(Context ctx) {
+      Map<String, String> planned = in.buildomatic().masterProperties();
+      Map<String, String> now =
+          rt.locator()
+              .at(in.buildomatic().dir())
+              .map(Buildomatic::masterProperties)
+              .orElse(Map.of());
+      Optional<String> pinned = pinnedMaster(ctx);
+      if (pinned.isPresent() && !pinned.get().equals(masterHash(now))) {
+        return CheckResult.fail(
+            in.buildomatic().dir().resolve(Buildomatic.MASTER_PROPERTIES)
+                + " changed since this run started using it",
+            "put the file back as it was and run jrsctl runs recover again, or roll this run back"
+                + " (jrsctl runs recover <runId> --rollback) and plan anew");
+      }
+      if (pinned.isEmpty() && !now.equals(planned)) {
+        // keys only: the values may include the database password
+        Set<String> changed = new TreeSet<>(planned.keySet());
+        changed.addAll(now.keySet());
+        changed.removeIf(k -> Objects.equals(planned.get(k), now.get(k)));
+        return CheckResult.fail(
+            in.buildomatic().dir().resolve(Buildomatic.MASTER_PROPERTIES)
+                + " changed since the plan was made ("
+                + String.join(", ", changed)
+                + ")",
+            "put the file back as it was and run jrsctl runs recover again, or roll this run back"
+                + " (jrsctl runs recover <runId> --rollback) and plan anew");
+      }
       if (in.buildomatic().scriptFor(Buildomatic.ANT_SCRIPT).isEmpty()) {
         return CheckResult.fail(
             "no js-ant in " + in.buildomatic().dir(), "unpack the full distribution's buildomatic");
@@ -156,7 +198,48 @@ final class LoadSteps {
 
     @Override
     public CheckResult precheck(Context ctx) {
-      return common();
+      return common(ctx);
+    }
+
+    Path masterPin(Context ctx) {
+      return ctx.home().runDir(ctx.runId()).resolve(MASTER_PIN);
+    }
+
+    Optional<String> pinnedMaster(Context ctx) {
+      try {
+        Path pin = masterPin(ctx);
+        return Files.isRegularFile(pin)
+            ? Optional.of(Files.readString(pin, StandardCharsets.UTF_8).strip())
+            : Optional.empty();
+      } catch (IOException e) {
+        // an unreadable pin must not pass as "no pin": compare with nothing that can match
+        return Optional.of("unreadable");
+      }
+    }
+
+    /** Writes the pin once; a resume keeps the first one. */
+    void pinMaster(Context ctx) throws IOException {
+      Path pin = masterPin(ctx);
+      if (!Files.isRegularFile(pin)) {
+        Files.createDirectories(pin.getParent());
+        Files.writeString(
+            pin, masterHash(in.buildomatic().masterProperties()), StandardCharsets.UTF_8);
+        Durability.sync(pin);
+      }
+    }
+
+    static String masterHash(Map<String, String> properties) {
+      StringBuilder canonical = new StringBuilder();
+      new TreeMap<>(properties)
+          .forEach((k, v) -> canonical.append(k).append('=').append(v).append('\n'));
+      try {
+        return HexFormat.of()
+            .formatHex(
+                MessageDigest.getInstance("SHA-256")
+                    .digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
+      } catch (NoSuchAlgorithmException e) {
+        throw new IllegalStateException("SHA-256 is required by every Java runtime", e);
+      }
     }
 
     @Override
@@ -621,6 +704,13 @@ final class LoadSteps {
             rt.services(), ctx, out, this, "configuration already rendered in this run; skipping");
         return StepResult.ok();
       }
+      try {
+        pinMaster(ctx);
+      } catch (IOException e) {
+        return Steps.recoverable(
+            "cannot write " + masterPin(ctx) + ": " + e.getMessage(),
+            "free the jrsctl home's disk or fix its permissions; nothing was changed");
+      }
       Optional<StepResult> failure = ant(ctx, out, CLEAN_CONFIG);
       if (failure.isPresent()) {
         return failure.get();
@@ -808,7 +898,11 @@ final class LoadSteps {
       }
       try {
         SchemaDrop.record(
-            ctx, in.schema(), SchemaDrop.State.CREATING, rt.services().clock().instant());
+            ctx,
+            in.schema(),
+            SchemaDrop.State.CREATING,
+            rt.services().clock().instant(),
+            in.catalog().adminUrl());
       } catch (IOException e) {
         return Steps.recoverable(
             "cannot write " + SchemaDrop.marker(ctx) + ": " + e.getMessage(),
@@ -957,7 +1051,7 @@ final class LoadSteps {
 
     @Override
     public CheckResult precheck(Context ctx) {
-      CheckResult common = common();
+      CheckResult common = common(ctx);
       if (common instanceof CheckResult.Fail) {
         return common;
       }
@@ -965,6 +1059,24 @@ final class LoadSteps {
         return CheckResult.fail(
             "no js-import in " + in.buildomatic().dir(),
             "unpack the full distribution's buildomatic");
+      }
+      if (isDone(ctx)) {
+        return CheckResult.pass();
+      }
+      // adopt-export checked the hash, but the vendor targets in between can take a long time,
+      // and a resume does not repeat adopt-export (GA review #88)
+      try {
+        String sha = rt.files().sha256(in.export());
+        if (!sha.equals(in.exportSha256())) {
+          return CheckResult.fail(
+              in.export() + " changed since the plan was made (sha256 " + sha + ")",
+              "put the export back as it was and run jrsctl runs recover again, or roll this run"
+                  + " back (jrsctl runs recover <runId> --rollback)");
+        }
+      } catch (IOException | RuntimeException e) {
+        return CheckResult.fail(
+            "cannot read " + in.export() + ": " + e.getMessage(),
+            "put the export back and run jrsctl runs recover again");
       }
       return CheckResult.pass();
     }

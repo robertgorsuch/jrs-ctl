@@ -154,6 +154,9 @@ import org.junit.jupiter.api.Test;
  * <tr><td>upgrade JrsctlConfigSteps.PointConfigAtTarget</td>
  *     <td>UpgradeStepIdempotencyTest#should_keep_the_pre_upgrade_copy_when_point_config_at_target_executes_twice</td>
  *     <td>UpgradeStepIdempotencyTest#should_converge_when_point_config_at_target_compensates_twice</td></tr>
+ * <tr><td>upgrade CustomizationRegistrySteps.Move</td>
+ *     <td>UpgradeStepIdempotencyTest#should_move_each_row_once_when_move_customization_registry_executes_twice</td>
+ *     <td>UpgradeStepIdempotencyTest#should_move_each_row_back_once_when_move_customization_registry_compensates_twice</td></tr>
  * <tr><td>upgrade JrsctlConfigSteps.RestoreJrsctlConfig</td>
  *     <td>UpgradeStepIdempotencyTest#should_converge_when_restore_jrsctl_config_executes_twice</td>
  *     <td>UpgradeStepIdempotencyTest#should_converge_when_restore_jrsctl_config_compensates_twice</td></tr>
@@ -534,6 +537,12 @@ class IdempotencyCoverageTest {
                   + "should_keep_the_pre_upgrade_copy_when_point_config_at_target_executes_twice;"
                   + U
                   + "should_converge_when_point_config_at_target_compensates_twice"),
+          Map.entry(
+              OPS + "upgrade.CustomizationRegistrySteps$Move",
+              U
+                  + "should_move_each_row_once_when_move_customization_registry_executes_twice;"
+                  + U
+                  + "should_move_each_row_back_once_when_move_customization_registry_compensates_twice"),
           Map.entry(
               OPS + "upgrade.JrsctlConfigSteps$RestoreJrsctlConfig",
               U

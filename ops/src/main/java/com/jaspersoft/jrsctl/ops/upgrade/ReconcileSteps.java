@@ -225,7 +225,7 @@ final class ReconcileSteps {
           snapshot =
               rt.snapshots()
                   .find(
-                      DefaultCustomizationOperations.runIdFor(registeredPath),
+                      DefaultCustomizationOperations.snapshotRunId(c),
                       DefaultCustomizationOperations.STEP);
           if (snapshot.isPresent()) {
             rt.snapshots().verify(snapshot.get());

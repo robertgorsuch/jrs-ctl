@@ -312,15 +312,19 @@ class RepositoryLoadRunTest {
       throws Exception {
     try (LoadFixture f = LoadFixture.create(tmp)) {
       Plan plan = f.ops().planLoad(f.options());
-      // the fake create-js-db also rewrites the properties, as an operator editing them mid-run
-      f.failTarget("import-minimal-pro");
+      // the properties are rewritten while create-js-db runs, as an operator editing them mid-run;
+      // the next vendor step's precheck refuses (GA review #88) and the rollback's drop refuses too
       f.jdbc.onExecute = sql -> {};
       String edited = LoadFixture.MASTER.replace("js.dbName=jrs_101", "js.dbName=production");
+      java.util.concurrent.atomic.AtomicInteger asked =
+          new java.util.concurrent.atomic.AtomicInteger();
       f.jdbc.rowAnswer =
           sql -> {
             if (sql.contains("pg_database")) {
               try {
-                f.master(edited);
+                if (asked.incrementAndGet() >= 2) {
+                  f.master(edited);
+                }
               } catch (java.io.IOException e) {
                 throw new java.io.UncheckedIOException(e);
               }

@@ -642,6 +642,17 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
     steps.add(new VerifySteps.Smoke(rt, in));
     steps.add(new VerifySteps.RecordUpgrade(rt, in));
     steps.add(new JrsctlConfigSteps.PointConfigAtTarget(rt, in));
+    Path sourceTomcat = in.tomcatDir().toAbsolutePath().normalize();
+    if (!in.hostTomcatDir().equals(sourceTomcat)) {
+      // GA review #87: the next upgrade must reconcile the files the server now runs from
+      steps.add(
+          new CustomizationRegistrySteps.Move(
+              rt,
+              sourceTomcat,
+              in.hostTomcatDir(),
+              CustomizationRegistrySteps.MOVE_TO_TARGET,
+              Phases.VERIFY));
+    }
 
     Path snapshotDir = SnapshotSet.placeholder(rt.home());
     Map<String, String> rollbackPoints = new LinkedHashMap<>();
@@ -923,6 +934,19 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
     steps.add(new RestoreSteps.RestoreConfig(rt, in));
     steps.add(new RestoreSteps.RestoreKeystore(rt, in));
     steps.add(new JrsctlConfigSteps.RestoreJrsctlConfig(in));
+    // GA review #87: the upgrade moved the customization registry into the new Tomcat
+    Optional<Path> oldTomcat =
+        newTomcat.flatMap(
+            t -> previousTomcatDir(set).filter(o -> !o.equals(t.toAbsolutePath().normalize())));
+    if (newTomcat.isPresent() && oldTomcat.isPresent()) {
+      steps.add(
+          new CustomizationRegistrySteps.Move(
+              rt,
+              newTomcat.get(),
+              oldTomcat.get(),
+              CustomizationRegistrySteps.MOVE_BACK,
+              Phases.ROLLBACK));
+    }
     if (options.restoreDatabase()) {
       steps.add(new DatabaseRestoreSteps.RebuildDatabase(rt, in));
       steps.add(new DatabaseRestoreSteps.ReimportFullExport(rt, in));
@@ -1040,6 +1064,20 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
             + " and start the old Tomcat by hand, then run `jrsctl runs abandon "
             + runId
             + "`");
+  }
+
+  /** The Tomcat the config.yaml saved before the upgrade names, if it can be read. */
+  private Optional<Path> previousTomcatDir(SnapshotSet set) {
+    Path saved = JrsctlConfigSteps.saved(set);
+    if (!Files.isRegularFile(saved)) {
+      return Optional.empty();
+    }
+    try {
+      Config config = new ConfigLoader().load(saved, Map.of(), Map.of());
+      return Optional.of(paths(config).tomcatDir().toAbsolutePath().normalize());
+    } catch (RuntimeException e) {
+      return Optional.empty();
+    }
   }
 
   /** {@code server.installDir} from the config.yaml saved before the upgrade, if it names one. */
