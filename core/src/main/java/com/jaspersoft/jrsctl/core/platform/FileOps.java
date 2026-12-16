@@ -23,6 +23,17 @@ public interface FileOps {
    */
   void atomicReplace(Path source, Path target) throws IOException;
 
+  /**
+   * As {@link #atomicReplace(Path, Path)}, but the file is published with {@code publishAs}
+   * (captured from a snapshot or backup) rather than with the replaced file's rules. An
+   * implementation that can applies them before the rename, so the name never points at a file with
+   * other access rules; this default applies them right after.
+   */
+  default void atomicReplace(Path source, Path target, Permissions publishAs) throws IOException {
+    atomicReplace(source, target);
+    applyPermissions(target, publishAs);
+  }
+
   /** Copies preserving permissions/ACLs and timestamps, streaming. */
   void copyPreserving(Path source, Path target) throws IOException;
 

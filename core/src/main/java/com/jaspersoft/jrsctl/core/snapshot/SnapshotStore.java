@@ -162,7 +162,8 @@ public final class SnapshotStore {
 
   /**
    * Puts every captured file back in place: verifies first, then atomically replaces (or recreates)
-   * each original from the payload and re-applies its permissions.
+   * each original from the payload, carrying the captured permissions into place with the rename
+   * and applying them once more after it.
    */
   public void restore(Snapshot snapshot) throws IOException {
     verify(snapshot);
@@ -178,7 +179,8 @@ public final class SnapshotStore {
               "." + target.getFileName() + "." + System.nanoTime() + RESTORE_SUFFIX);
       try {
         Durability.copy(snapshot.payloadFile(entry), staged);
-        files.atomicReplace(staged, target);
+        // GHSA-vgrp group 141: published with the captured rules, not with the umask's for a moment
+        files.atomicReplace(staged, target, entry.permissions());
       } catch (IOException e) {
         Files.deleteIfExists(staged);
         throw e;
