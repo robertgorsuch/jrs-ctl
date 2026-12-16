@@ -43,7 +43,10 @@ import java.util.zip.ZipInputStream;
  * (its start was refused, or a step before it failed), there is nothing to restore either and the
  * compensation is a logged no-op (GA review #64). When the re-import fails or is cancelled, the
  * nested steps that already ran are compensated in reverse, so a nested service stop is undone and
- * the server is not left down (GA review #59).
+ * the server is not left down (GA review #59). The compensation runs even when a compensation after
+ * it failed (the new-content deletion, say), because the re-import does not depend on it and
+ * skipping it would leave the repository partly imported (GA review #62); it still refuses,
+ * touching nothing, while the strategy cannot confirm the import task has ended.
  */
 final class RestoreFromPreImportSnapshot implements Step {
 
@@ -98,6 +101,12 @@ final class RestoreFromPreImportSnapshot implements Step {
     return true;
   }
 
+  /** GA review #62: the re-import does not depend on the deletions compensated before it. */
+  @Override
+  public boolean compensationSafeAfterFailure() {
+    return true;
+  }
+
   @Override
   public CheckResult precheck(Context ctx) {
     try {
@@ -130,6 +139,18 @@ final class RestoreFromPreImportSnapshot implements Step {
           "the import never started, so the repository is as the snapshot left it; nothing to"
               + " restore");
       return StepResult.ok();
+    }
+    if (strategy.importMayStillRun(ctx)) {
+      return StepResult.failed(
+          new StepFailure.Recoverable(
+              "the pre-import snapshot was not re-imported: the import task may still be running",
+              List.of(snapshot),
+              List.of(),
+              List.of(snapshot),
+              "wait for the import task to end on the server, then re-import the snapshot by hand"
+                  + " with `jrsctl import "
+                  + snapshot
+                  + " --update` and verify the repository"));
     }
     RecordRepositoryListing.deleteAdditions(ctx, out, this, roots);
     if (holdsNoResources(snapshot)) {

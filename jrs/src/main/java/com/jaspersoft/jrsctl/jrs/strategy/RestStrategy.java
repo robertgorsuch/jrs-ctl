@@ -46,6 +46,11 @@ public final class RestStrategy implements ExportImportStrategy {
   }
 
   @Override
+  public boolean importMayStillRun(Context ctx) {
+    return importMayHaveStarted(ctx) && !Files.exists(RunFiles.in(ctx, RunFiles.IMPORT_SETTLED));
+  }
+
+  @Override
   public boolean requiresServiceStop() {
     return false;
   }

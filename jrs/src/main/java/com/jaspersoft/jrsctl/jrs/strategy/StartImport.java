@@ -179,6 +179,15 @@ final class StartImport implements Step {
       if (!(settled instanceof StepResult.Ok)) {
         return settled;
       }
+      Path settledFile = RunFiles.in(ctx, RunFiles.IMPORT_SETTLED);
+      try {
+        RunFiles.write(settledFile, id.get());
+      } catch (IOException e) {
+        return Failures.recoverable(
+            "cannot record that import " + id.get() + " has ended: " + e.getMessage(),
+            List.of(settledFile),
+            STILL_RUNNING_ACTION);
+      }
     }
     Logs.info(out, ctx, this, ROLLBACK_NOTE);
     return StepResult.ok();

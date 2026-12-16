@@ -268,6 +268,71 @@ class ImportRollbackTest {
     assertThat(adapter.imports).as("the failed import and the snapshot restore").hasSize(2);
   }
 
+  /**
+   * GA review #62: a new folder that cannot be deleted does not stop the snapshot re-import, which
+   * puts back what the import overwrote under the folders that existed; the run still ends exit 4.
+   */
+  @Test
+  void should_reimport_the_snapshot_even_when_a_new_folder_cannot_be_deleted() throws IOException {
+    Sidecar.write(
+        Sidecar.pathFor(archive),
+        new Sidecar(
+            Instant.parse("2026-09-01T00:00:00Z"),
+            "srv",
+            "8.2.0",
+            Optional.of(EximFakeAdapter.FINGERPRINT),
+            new Sidecar.Flags(
+                ExportRequest.Scope.REPOSITORY,
+                List.of("/public", "/fresh"),
+                true,
+                false,
+                false,
+                false,
+                false,
+                false),
+            EximFixture.sha256(archive),
+            ExportImportStrategy.Kind.REST));
+    adapter.existing = Optional.of(Set.of("/public"));
+    adapter.createdOnImport = Set.of("/fresh");
+    adapter.undeletable.add("/fresh");
+    adapter.importPhases.add(Handles.Phase.FAILED);
+    Plan plan = fx.ops().planImport(options(false));
+    Path snapshot = plan.summary().backupLocations().get(0);
+
+    RunOutcome outcome = fx.run(plan, EximFixture.RUN);
+
+    assertThat(outcome).as(fx.events.toString()).isInstanceOf(RunOutcome.Failed.class);
+    assertThat(outcome.exitCode()).isEqualTo(4);
+    assertThat(adapter.imports).hasSize(2);
+    assertThat(adapter.imports.get(1).archive()).isEqualTo(snapshot);
+    assertThat(fx.journal(EximFixture.RUN))
+        .containsSubsequence(
+            "import.new-content-rollback:ROLLBACK_FAILED", "import.snapshot-rollback:ROLLED_BACK");
+  }
+
+  /**
+   * GA review #55, #62: the anchor now runs even after a failed compensation, so it checks for
+   * itself that the import task has ended; until the start step's compensation confirms that, it
+   * re-imports nothing.
+   */
+  @Test
+  void should_refuse_to_reimport_while_the_end_of_the_import_task_is_unconfirmed() {
+    Plan plan = fx.ops().planImport(options(false));
+    assertThat(fx.run(plan, EximFixture.RUN)).isInstanceOf(RunOutcome.Succeeded.class);
+    com.jaspersoft.jrsctl.core.engine.Step anchor =
+        plan.steps().stream()
+            .filter(st -> st.id().equals(RestoreFromPreImportSnapshot.ID))
+            .findFirst()
+            .orElseThrow();
+
+    com.jaspersoft.jrsctl.core.engine.StepResult result =
+        anchor.compensate(fx.context(EximFixture.RUN), e -> {});
+
+    assertThat(result).isInstanceOf(com.jaspersoft.jrsctl.core.engine.StepResult.Failed.class);
+    assertThat(result.toString()).contains("may still be running");
+    assertThat(adapter.imports).hasSize(1);
+  }
+
   @Test
   void should_reimport_snapshot_with_update_and_exit_3_when_import_fails() {
     adapter.importPhases.add(Handles.Phase.FAILED);

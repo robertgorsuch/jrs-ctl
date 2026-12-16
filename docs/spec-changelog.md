@@ -33,6 +33,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (vendor.timeoutMinutes; GA review #66)
 
 - §5.1: `vendor.timeoutMinutes` bounds one vendor-tool run (js-export, js-import, js-ant, the upgrade scripts); absent means 120 minutes as before, 0 means no limit. A large repository's export or a samedb migration no longer has to finish within a fixed two hours.
+## Draft 1.2 amendment — 2026-12-16 (the snapshot re-import no longer waits on the deletions; GA review #62)
+
+- §9.4: the snapshot anchor's compensation is safe after a failed compensation, so a new folder that cannot be deleted no longer leaves the repository partly imported; the run still ends exit 4. It refuses on its own while `ExportImportStrategy.importMayStillRun` (REST: started and no `import-settled.txt` from `import.start`'s compensation).
+
 ## Draft 1.2 amendment — 2026-12-16 (snapshot rollback: skipped when nothing was imported, undone when it fails; GA review #59, #64)
 
 - §9.4: `ExportImportStrategy.importMayHaveStarted` says whether this run's import may have reached the repository (REST: `import-started.txt` or a task handle; vendor: `js-import-started.txt`, written before `js-import` is launched). The snapshot anchor's compensation is a logged no-op when it is false, so a refused start no longer costs a re-import (and, for the vendor strategy, a second outage).

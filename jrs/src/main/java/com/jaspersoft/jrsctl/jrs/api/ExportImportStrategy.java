@@ -31,4 +31,11 @@ public interface ExportImportStrategy {
    * there is nothing for a rollback to restore (GA review #64).
    */
   boolean importMayHaveStarted(Context ctx);
+
+  /**
+   * Whether this run's import may still be running on the server: it may have started and its end
+   * has not been confirmed. The vendor import runs in the foreground, so never; a REST task is
+   * confirmed over by the start step's compensation (GA review #55, #62).
+   */
+  boolean importMayStillRun(Context ctx);
 }

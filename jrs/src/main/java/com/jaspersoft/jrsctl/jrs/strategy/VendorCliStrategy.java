@@ -67,6 +67,11 @@ public final class VendorCliStrategy implements ExportImportStrategy {
   }
 
   @Override
+  public boolean importMayStillRun(Context ctx) {
+    return false;
+  }
+
+  @Override
   public boolean requiresServiceStop() {
     return true;
   }
