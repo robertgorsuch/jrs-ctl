@@ -5,6 +5,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.delete;
 import static com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -366,7 +367,7 @@ class RestStrategyImportTest {
     RestFixture rest = new RestFixture(wm, fx.platform, fx.redactor, tmp.resolve("userhome"));
     wm.stubFor(
         post(urlPathEqualTo(rest.path("/rest_v2/import"))).willReturn(aResponse().withStatus(502)));
-    Step start = new StartImport(request(Optional.empty()));
+    Step start = new StartImport(request(Optional.empty()), fx.polling);
     Context ctx = fx.context(rest.config, rest.adapter);
 
     StepResult first = start.execute(ctx, EventSink.discard());
@@ -390,7 +391,7 @@ class RestStrategyImportTest {
     RestFixture rest = new RestFixture(wm, fx.platform, fx.redactor, tmp.resolve("userhome"));
     wm.stubFor(
         post(urlPathEqualTo(rest.path("/rest_v2/import"))).willReturn(aResponse().withStatus(503)));
-    Step start = new StartImport(request(Optional.empty()));
+    Step start = new StartImport(request(Optional.empty()), fx.polling);
     Context ctx = fx.context(rest.config, rest.adapter);
 
     StepResult refused = start.execute(ctx, EventSink.discard());
@@ -413,7 +414,7 @@ class RestStrategyImportTest {
 
   @Test
   void should_log_snapshot_note_when_start_import_compensates() {
-    Step start = new StartImport(request(Optional.empty()));
+    Step start = new StartImport(request(Optional.empty()), fx.polling);
     RecordingSink sink = new RecordingSink();
 
     StepResult result =
@@ -425,6 +426,103 @@ class RestStrategyImportTest {
 
     assertThat(result).isInstanceOf(StepResult.Ok.class);
     assertThat(sink.logMessages()).containsExactly(StartImport.ROLLBACK_NOTE);
+  }
+
+  /**
+   * GA review #55: a rollback after Ctrl-C must not delete or re-import while the server task still
+   * runs; the start step's compensation cancels the task and waits for the server to drop it.
+   */
+  @Test
+  void should_cancel_the_running_task_and_wait_for_it_to_end_when_start_import_compensates()
+      throws IOException {
+    RestFixture rest = new RestFixture(wm, fx.platform, fx.redactor, tmp.resolve("userhome"));
+    String state = rest.path("/rest_v2/import/imp-c/state");
+    String task = rest.path("/rest_v2/import/imp-c");
+    wm.stubFor(
+        get(urlPathEqualTo(state))
+            .inScenario("cancel")
+            .whenScenarioStateIs(com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED)
+            .willReturn(aResponse().withStatus(200).withBody("{\"phase\":\"inprogress\"}")));
+    wm.stubFor(
+        delete(urlPathEqualTo(task))
+            .inScenario("cancel")
+            .willReturn(aResponse().withStatus(200))
+            .willSetStateTo("cancelled"));
+    wm.stubFor(
+        get(urlPathEqualTo(state))
+            .inScenario("cancel")
+            .whenScenarioStateIs("cancelled")
+            .willReturn(aResponse().withStatus(404).withBody("{\"message\":\"gone\"}")));
+    Step start = new StartImport(request(Optional.empty()), fx.polling);
+    Context ctx = fx.context(rest.config, rest.adapter);
+    RunFiles.write(RunFiles.in(ctx, RunFiles.IMPORT_HANDLE), "imp-c");
+
+    StepResult result = start.compensate(ctx, EventSink.discard());
+
+    assertThat(result).isInstanceOf(StepResult.Ok.class);
+    wm.verify(1, deleteRequestedFor(urlPathEqualTo(task)));
+    wm.verify(2, getRequestedFor(urlPathEqualTo(state)));
+  }
+
+  @Test
+  void should_fail_the_compensation_when_the_cancelled_task_does_not_end() throws IOException {
+    RestFixture rest = new RestFixture(wm, fx.platform, fx.redactor, tmp.resolve("userhome"));
+    wm.stubFor(
+        get(urlPathEqualTo(rest.path("/rest_v2/import/imp-s/state")))
+            .willReturn(aResponse().withStatus(200).withBody("{\"phase\":\"inprogress\"}")));
+    wm.stubFor(
+        delete(urlPathEqualTo(rest.path("/rest_v2/import/imp-s")))
+            .willReturn(aResponse().withStatus(200)));
+    Polling shortPolling =
+        new Polling(
+            Duration.ofMillis(1),
+            Duration.ofMillis(2),
+            Duration.ofMillis(10),
+            Duration.ofSeconds(30),
+            java.time.Clock.systemUTC(),
+            com.jaspersoft.jrsctl.core.engine.Sleeper.none());
+    Step start = new StartImport(request(Optional.empty()), shortPolling);
+    Context ctx = fx.context(rest.config, rest.adapter);
+    RunFiles.write(RunFiles.in(ctx, RunFiles.IMPORT_HANDLE), "imp-s");
+
+    StepResult result = start.compensate(ctx, EventSink.discard());
+
+    assertThat(result).isInstanceOf(StepResult.Failed.class);
+    assertThat(((StepResult.Failed) result).failure().cause()).contains("imp-s still running");
+    assertThat(((StepResult.Failed) result).failure().nextAction())
+        .contains("nothing was deleted or re-imported");
+  }
+
+  /**
+   * GA review #54: more transient answers in a row than the export poll tolerates say nothing about
+   * the import task, which may still be running; the poll goes on and sees it finish.
+   */
+  @Test
+  void should_keep_polling_through_a_run_of_503s_and_see_the_import_finish() throws IOException {
+    RestFixture rest = new RestFixture(wm, fx.platform, fx.redactor, tmp.resolve("userhome"));
+    String state = rest.path("/rest_v2/import/imp-503/state");
+    for (int i = 0; i <= Polling.MAX_CONSECUTIVE_FAILURES; i++) {
+      wm.stubFor(
+          get(urlPathEqualTo(state))
+              .inScenario("blips")
+              .whenScenarioStateIs(
+                  i == 0 ? com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED : "s" + i)
+              .willReturn(aResponse().withStatus(503))
+              .willSetStateTo("s" + (i + 1)));
+    }
+    wm.stubFor(
+        get(urlPathEqualTo(state))
+            .inScenario("blips")
+            .whenScenarioStateIs("s" + (Polling.MAX_CONSECUTIVE_FAILURES + 1))
+            .willReturn(aResponse().withStatus(200).withBody("{\"phase\":\"ready\"}")));
+    Step poll = new PollImport(fx.polling);
+    Context ctx = fx.context(rest.config, rest.adapter);
+    RunFiles.write(RunFiles.in(ctx, RunFiles.IMPORT_HANDLE), "imp-503");
+
+    StepResult result = poll.execute(ctx, EventSink.discard());
+
+    assertThat(result).isInstanceOf(StepResult.Ok.class);
+    wm.verify(Polling.MAX_CONSECUTIVE_FAILURES + 2, getRequestedFor(urlPathEqualTo(state)));
   }
 
   @Test

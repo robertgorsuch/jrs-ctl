@@ -53,11 +53,12 @@ import org.semver4j.Semver;
  * {@code --no-snapshot} the backup phase is the listing alone and the import phase's anchor is
  * {@link RemoveImportAdditions}. Invariants: planning never mutates (beyond the audit row of an
  * override) and needs the server only to read its identity and capabilities; the snapshot lives
- * under {@code snapshots/pre-import/} with a name derived from the archive's hash, so {@code runs
- * recover} rebuilds an identical plan from the stored options; the summary always carries {@link
- * #ROLLBACK_WARNING}, or {@link #NO_SNAPSHOT_WARNING} without a snapshot; the fingerprint covers
- * the server identity, the archive or output path (and the archive's SHA-256), the request flags
- * and the resolved configuration.
+ * under {@code snapshots/pre-import/} with a name derived from the archive's hash and a tag the
+ * plan records with its server inputs, so a re-run never overwrites an earlier backup and {@code
+ * runs recover} rebuilds an identical plan from the stored options; the summary always carries
+ * {@link #ROLLBACK_WARNING}, or {@link #NO_SNAPSHOT_WARNING} without a snapshot; the fingerprint
+ * covers the server identity, the archive or output path (and the archive's SHA-256), the request
+ * flags and the resolved configuration.
  */
 public final class DefaultExportImportOperations implements ExportImportOperations {
 
@@ -444,7 +445,7 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
         snapshotRequest(
             sidecar,
             options.update(),
-            snapshotPath(archive, archiveHash),
+            snapshotPath(archive, archiveHash, snapshotTag(inputsSeen, replay.isPresent())),
             adapter,
             warnings,
             options.organization(),
@@ -678,8 +679,26 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
             + " vendor to import over REST with the server running");
   }
 
-  /** Where the pre-import snapshot of {@code archive} goes; stable for the same archive bytes. */
-  Path snapshotPath(Path archive, String archiveHash) {
+  /**
+   * The tag that makes this plan's snapshot name its own (GA review #63): a fresh plan picks one
+   * and records it with the server inputs; a recovered plan reuses the recorded one, and one
+   * recorded before tags existed has none, which keeps its old name.
+   */
+  private static Optional<String> snapshotTag(ServerInputs inputs, boolean replaying) {
+    if (replaying) {
+      return inputs.snapshotTag();
+    }
+    String tag = java.util.UUID.randomUUID().toString().substring(0, 8);
+    inputs.snapshotTag(tag);
+    return Optional.of(tag);
+  }
+
+  /**
+   * Where the pre-import snapshot of {@code archive} goes: named after the archive and its hash,
+   * plus the plan's tag, so a second import of the same archive never overwrites the first one's
+   * backup (GA review #63); without a tag, the name earlier versions used.
+   */
+  Path snapshotPath(Path archive, String archiveHash, Optional<String> planTag) {
     String name = archive.getFileName().toString();
     int dot = name.lastIndexOf('.');
     String base = dot > 0 ? name.substring(0, dot) : name;
@@ -688,7 +707,7 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
         .home()
         .snapshots()
         .resolve(SNAPSHOT_DIR)
-        .resolve("pre-import-" + base + "-" + tag + ".zip");
+        .resolve("pre-import-" + base + "-" + tag + planTag.map(t -> "-" + t).orElse("") + ".zip");
   }
 
   /**
@@ -702,8 +721,10 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
     }
     List<String> missing = new ArrayList<>();
     for (String uri : sortedUris(request)) {
-      if (!uri.equals("/") && !adapter.resourceExists(uri)) {
-        missing.add(uri);
+      // GA review #60: with --organization the uris are relative to the organisation's folder
+      String onServer = inOrganization(uri, request.organization());
+      if (!onServer.equals("/") && !adapter.resourceExists(onServer)) {
+        missing.add(onServer);
       }
     }
     if (!missing.isEmpty()) {
@@ -756,7 +777,9 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
     if (sidecar.isPresent()) {
       Sidecar.Flags flags = sidecar.get().flags();
       if (!flags.fullServer() && flags.scope() == ExportRequest.Scope.REPOSITORY) {
-        uris.addAll(flags.uris());
+        for (String u : flags.uris()) {
+          uris.add(inOrganization(u, organization));
+        }
       }
       usersRoles = flags.includeUsersRoles();
       access = flags.includeAccessEvents();
@@ -817,7 +840,7 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
     if (sidecar.isPresent()) {
       Sidecar.Flags flags = sidecar.get().flags();
       if (!flags.fullServer() && flags.scope() == ExportRequest.Scope.REPOSITORY) {
-        uris.addAll(flags.uris());
+        flags.uris().forEach(u -> uris.add(inOrganization(u, organization)));
       }
     }
     if (organization.isPresent() && (uris.isEmpty() || uris.contains("/"))) {
@@ -828,6 +851,25 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
       return List.of();
     }
     return List.copyOf(uris);
+  }
+
+  /**
+   * Where {@code uri} lies on the server when it is relative to {@code organization} (GA review
+   * #60): an archive scoped to an organisation names its resources from that organisation's folder,
+   * and an import with {@code --organization} puts them there, so {@code /public} means {@code
+   * /organizations/<id>/public}. A uri already under that folder, or no organisation, is left as it
+   * is. Only a top-level organisation's folder ({@code /organizations/<id>}) is known here, as
+   * everywhere else in this class.
+   */
+  static String inOrganization(String uri, Optional<String> organization) {
+    if (organization.isEmpty()) {
+      return uri;
+    }
+    String root = "/organizations/" + organization.get();
+    if (uri.equals(root) || uri.startsWith(root + "/")) {
+      return uri;
+    }
+    return uri.equals("/") ? root : root + (uri.startsWith("/") ? uri : "/" + uri);
   }
 
   /** The key alias the sidecar beside {@code archive} records, when there is one to read. */

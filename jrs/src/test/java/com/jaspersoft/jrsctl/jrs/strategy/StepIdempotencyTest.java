@@ -185,7 +185,7 @@ class StepIdempotencyTest {
   void should_start_one_task_when_start_export_and_start_import_execute_twice() throws IOException {
     Context ctx = ctx();
     Step startExport = new StartExport(exportRequest());
-    Step startImport = new StartImport(importRequest(Optional.empty()));
+    Step startImport = new StartImport(importRequest(Optional.empty()), fx.polling);
 
     executeOk(startExport, ctx);
     executeOk(startExport, ctx);
@@ -501,6 +501,7 @@ class StepIdempotencyTest {
             new PollExport(fx.polling),
             new PollImport(fx.polling),
             new VerifyImport(),
+            new ValidateVendorImport("import", importRequest(Optional.empty()), List.of()),
             ServiceSteps.waitForServer(runtime(), "export", "export.wait-for-server"));
     Map<String, String> before = files();
 

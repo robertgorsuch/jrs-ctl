@@ -68,7 +68,18 @@ public final class ServiceSteps {
   }
 
   public static Step stop(ServiceRuntime.Source source, String phase, String id) {
-    return new StopService(source, phase, id);
+    return new StopService(source, phase, id, false);
+  }
+
+  /**
+   * A stop whose compensation, after starting the service again, waits for the server to answer
+   * {@code serverInfo} as {@link #waitForServer} does: for a plan whose earlier compensations talk
+   * to the server over REST, which a Tomcat that has only just started refuses (GA review #58). A
+   * server that does not answer in time is logged, not failed: the service is started, and those
+   * compensations report their own failures.
+   */
+  public static Step stopAwaitingOnRollback(ServiceRuntime.Source source, String phase, String id) {
+    return new StopService(source, phase, id, true);
   }
 
   public static Step start(ServiceRuntime.Source source, String phase, String id) {
@@ -222,11 +233,13 @@ public final class ServiceSteps {
     private final ServiceRuntime.Source source;
     private final String phase;
     private final String id;
+    private final boolean awaitOnRollback;
 
-    StopService(ServiceRuntime.Source source, String phase, String id) {
+    StopService(ServiceRuntime.Source source, String phase, String id, boolean awaitOnRollback) {
       this.source = Objects.requireNonNull(source, "source");
       this.phase = Objects.requireNonNull(phase, "phase");
       this.id = Objects.requireNonNull(id, "id");
+      this.awaitOnRollback = awaitOnRollback;
     }
 
     /**
@@ -422,6 +435,19 @@ public final class ServiceSteps {
               this,
               Event.Log.Level.WARN,
               "cannot delete " + marker(ctx) + ": " + e.getMessage());
+        }
+        if (awaitOnRollback
+            && new WaitForServer(source, phase, id).execute(ctx, out)
+                instanceof StepResult.Failed failed) {
+          log(
+              rt,
+              ctx,
+              out,
+              this,
+              Event.Log.Level.WARN,
+              "the service is started but "
+                  + failed.failure().cause()
+                  + "; the rollback steps that follow need the server and may fail");
         }
       }
       return result;

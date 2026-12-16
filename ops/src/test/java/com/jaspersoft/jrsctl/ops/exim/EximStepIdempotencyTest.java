@@ -361,6 +361,8 @@ class EximStepIdempotencyTest {
       Step anchor = Idempotency.step(plan, RestoreFromPreImportSnapshot.ID);
       Context ctx = fx.context(EximFixture.RUN);
       Path snapshot = plan.summary().backupLocations().get(0);
+      // the Runner compensates the start before the anchor; it confirms the task has ended
+      Idempotency.compensateOk(Idempotency.step(plan, "import.start"), ctx);
 
       Idempotency.compensateOk(anchor, ctx);
       Idempotency.compensateOk(anchor, ctx);

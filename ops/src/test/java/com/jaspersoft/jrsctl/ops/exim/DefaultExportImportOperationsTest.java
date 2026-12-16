@@ -367,6 +367,33 @@ class DefaultExportImportOperationsTest {
     }
   }
 
+  /**
+   * GA review #63: a second import of the same archive gets its own snapshot, so it never
+   * overwrites the first one's backup, and recovery names the snapshot the plan named.
+   */
+  @Test
+  void should_give_each_plan_its_own_snapshot_and_recovery_the_same_one() throws IOException {
+    sidecar(List.of("/public"), false);
+    adapter.existing = Optional.of(Set.of("/public"));
+    ImportOptions options = importOf(archive, true);
+    DefaultExportImportOperations planner = fx.ops();
+
+    Plan first = planner.planImport(options);
+    Plan second = planner.planImport(options);
+    String recorded = planner.recordedServerInputs(first).orElseThrow();
+    Plan recovered = planner.planImportRecovering(options, recorded);
+    Plan legacy =
+        planner.planImportRecovering(
+            options, recorded.replaceAll(",?\"snapshotTag\":\"[^\"]*\"", ""));
+
+    Path snapshot = first.summary().backupLocations().get(0);
+    assertThat(second.summary().backupLocations().get(0)).isNotEqualTo(snapshot);
+    assertThat(recovered.summary().backupLocations().get(0)).isEqualTo(snapshot);
+    assertThat(legacy.summary().backupLocations().get(0).getFileName().toString())
+        .as("a run recorded before tags keeps the name it was planned with")
+        .matches("pre-import-.*-[0-9a-f]{12}\\.zip");
+  }
+
   /** Issue #185: the sidecar's SHA-256 is compared first, before the snapshot and any stop. */
   @Test
   void should_verify_the_archive_checksum_first_when_the_archive_has_a_sidecar()
@@ -535,6 +562,7 @@ class DefaultExportImportOperationsTest {
             "precheck.archive-checksum",
             "precheck.import.check-keystore",
             "precheck.import.locate-vendor-tools",
+            "precheck.import.validate-inputs",
             "backup.pre-import-snapshot",
             "backup.pre-import-listing",
             "backup.export.locate-vendor-tools",
@@ -685,6 +713,7 @@ class DefaultExportImportOperationsTest {
             "precheck.archive-checksum",
             "precheck.import.check-keystore",
             "precheck.import.locate-vendor-tools",
+            "precheck.import.validate-inputs",
             "backup.pre-import-listing",
             "import.additions-rollback",
             "import.new-content-rollback",
@@ -1009,6 +1038,46 @@ class DefaultExportImportOperationsTest {
         .isEmpty();
     assertThat(DefaultExportImportOperations.newContentUris(Optional.empty(), Optional.of("acme")))
         .containsExactly("/organizations/acme");
+    // GA review #60: an organisation import's uris lie under that organisation's folder
+    assertThat(
+            DefaultExportImportOperations.newContentUris(of.apply(repository), Optional.of("acme")))
+        .containsExactly("/organizations/acme/a", "/organizations/acme/b");
+  }
+
+  /** GA review #60: uris relative to an organisation resolve under its folder, once. */
+  @Test
+  void should_resolve_uris_against_the_organisation_folder() {
+    assertThat(DefaultExportImportOperations.inOrganization("/public", Optional.empty()))
+        .isEqualTo("/public");
+    assertThat(DefaultExportImportOperations.inOrganization("/public", Optional.of("org1")))
+        .isEqualTo("/organizations/org1/public");
+    assertThat(DefaultExportImportOperations.inOrganization("/", Optional.of("org1")))
+        .isEqualTo("/organizations/org1");
+    assertThat(
+            DefaultExportImportOperations.inOrganization(
+                "/organizations/org1/public", Optional.of("org1")))
+        .isEqualTo("/organizations/org1/public");
+  }
+
+  /** GA review #60: the snapshot of an organisation import covers the organisation's folders. */
+  @Test
+  void should_snapshot_the_organisation_folders_the_sidecar_names() throws IOException {
+    sidecar(List.of("/public"), false);
+    adapter.existing = Optional.of(Set.of("/organizations/org1/public"));
+    List<String> warnings = new java.util.ArrayList<>();
+
+    Optional<ExportRequest> request =
+        DefaultExportImportOperations.snapshotRequest(
+            Sidecar.read(Sidecar.pathFor(archive)),
+            true,
+            tmp.resolve("snap.zip"),
+            adapter,
+            warnings,
+            Optional.of("org1"),
+            false);
+
+    assertThat(request).isPresent();
+    assertThat(request.get().uris()).containsExactly("/organizations/org1/public");
   }
 
   @Test

@@ -23,7 +23,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * Recoverable} naming the code, the resources and the flag that gets past it; the snapshot
  * re-import that follows puts back what is already there. A task that outlives the poll, or a
  * definitive HTTP error while asking about it, is {@code Fatal} instead: the task may still be
- * running, and a re-import on top of it would race it (assessment item U3).
+ * running, and a re-import on top of it would race it (assessment item U3). Transient answers (a
+ * 503, a refused connection) never end the poll early: silence says nothing about the task, so the
+ * poll goes on through them until its timeout, which is {@code Fatal} (GA review #54).
  */
 final class PollImport implements Step {
 
@@ -112,7 +114,8 @@ final class PollImport implements Step {
                           s.message().orElse("import failed without a message")
                               + s.errorCode().map(c -> " (" + c + ")").orElse(""));
                 };
-              });
+              },
+              Integer.MAX_VALUE);
     } catch (RestException e) {
       // A definitive HTTP error while asking about a task that may still be running: the runner
       // must not compensate, because the pre-import snapshot would be imported on top of an

@@ -201,6 +201,24 @@ class VendorImportRunTest {
   }
 
   /**
+   * GA review #59: when the snapshot re-import fails too, its own nested stop is undone, so the run
+   * ends rollback-incomplete (exit 4) with the server running rather than down.
+   */
+  @Test
+  void should_restart_the_service_when_the_snapshot_reimport_fails_after_its_own_stop() {
+    failImports = 2;
+    Plan plan = fx.ops().planImport(vendorImport());
+
+    RunOutcome outcome = fx.run(plan, EximFixture.RUN);
+
+    assertThat(outcome).as(fx.events.toString()).isInstanceOf(RunOutcome.Failed.class);
+    assertThat(outcome.exitCode()).isEqualTo(4);
+    assertThat(tool("js-import")).hasSize(2);
+    assertThat(platform.controller.events).containsExactly("stop", "start", "stop", "start");
+    assertThat(platform.serviceState).isEqualTo(ServiceController.State.RUNNING);
+  }
+
+  /**
    * The compensation order matters: the stop-service step's compensation starts the service before
    * the new-content and snapshot anchors run, so the REST deletions and the snapshot re-import
    * (itself stop, js-import, start) find a running server.

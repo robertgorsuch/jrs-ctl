@@ -126,6 +126,7 @@ class VendorCliStrategyTest {
         .containsExactly(
             "import.check-keystore",
             "import.locate-vendor-tools",
+            "import.validate-inputs",
             "import.stop-service",
             "import.source-keystore",
             "import.js-import",
@@ -217,6 +218,36 @@ class VendorCliStrategyTest {
     assertThat(((RunOutcome.PrecheckFailed) outcome).message()).contains("vendor.javaHome");
     assertThat(fx.service.calls()).isEmpty();
     assertThat(fx.processes.requests()).isEmpty();
+  }
+
+  /** GA review #57: a missing archive is a precheck failure; the service is never stopped. */
+  @Test
+  void should_fail_precheck_without_stopping_the_service_when_the_archive_is_missing() {
+    Config config = StrategyFixture.vendorConfig(installDir, Optional.of(javaHome));
+    Context ctx = fx.context(config, new FakeJrsAdapter());
+
+    RunOutcome outcome = fx.run(strategy.importSteps(importRequest(Optional.empty())), ctx);
+
+    assertThat(outcome).isInstanceOf(RunOutcome.PrecheckFailed.class);
+    assertThat(((RunOutcome.PrecheckFailed) outcome).message()).contains("missing or empty");
+    assertThat(fx.service.calls()).isEmpty();
+    assertThat(fx.processes.requests()).isEmpty();
+  }
+
+  /** GA review #57: a source keystore that is not there is refused before the stop as well. */
+  @Test
+  void should_fail_precheck_without_stopping_the_service_when_the_source_keystore_is_missing()
+      throws IOException {
+    Files.writeString(tmp.resolve("in.zip"), "PK");
+    Config config = StrategyFixture.vendorConfig(installDir, Optional.of(javaHome));
+    Context ctx = fx.context(config, new FakeJrsAdapter());
+
+    RunOutcome outcome =
+        fx.run(strategy.importSteps(importRequest(Optional.of(tmp.resolve("absent.jrsks")))), ctx);
+
+    assertThat(outcome).isInstanceOf(RunOutcome.PrecheckFailed.class);
+    assertThat(((RunOutcome.PrecheckFailed) outcome).message()).contains("absent.jrsks");
+    assertThat(fx.service.calls()).isEmpty();
   }
 
   @Test
@@ -334,6 +365,38 @@ class VendorCliStrategyTest {
 
     assertThat(result).isInstanceOf(CheckResult.Fail.class);
     assertThat(((CheckResult.Fail) result).message()).contains("space");
+  }
+
+  /**
+   * GA review #58: the restart that undoes the stop waits for the server to answer, so the REST
+   * deletions of the ops rollback steps before it do not meet a Tomcat that is still deploying.
+   */
+  @Test
+  void should_wait_for_the_server_after_the_rollback_restart_when_the_vendor_import_fails()
+      throws IOException {
+    Files.writeString(tmp.resolve("in.zip"), "PK");
+    fx.processes.exit(1, "BUILD FAILED");
+    Config config = StrategyFixture.vendorConfig(installDir, Optional.of(javaHome));
+    FakeJrsAdapter adapter = new FakeJrsAdapter();
+    int[] calls = {0};
+    adapter.refreshIdentityBehaviour =
+        () -> {
+          if (calls[0]++ < 2) {
+            throw new com.jaspersoft.jrsctl.jrs.api.JrsUnreachableException(
+                StrategyFixture.BASE,
+                "connection refused",
+                "start the server",
+                new java.io.IOException("refused"));
+          }
+          return FakeJrsAdapter.IDENTITY;
+        };
+    Context ctx = fx.context(config, adapter);
+
+    RunOutcome outcome = fx.run(strategy.importSteps(importRequest(Optional.empty())), ctx);
+
+    assertThat(outcome).isInstanceOf(RunOutcome.RolledBack.class);
+    assertThat(fx.service.calls()).containsExactly("stop", "start");
+    assertThat(adapter.refreshIdentityCalls).isEqualTo(3);
   }
 
   @Test

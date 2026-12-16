@@ -178,6 +178,7 @@ import org.junit.jupiter.api.Test;
  *     <td colspan="2">UpgradeStepIdempotencyTest#should_converge_when_record_rollback_executes_twice
  *         (audit-only step)</td></tr>
  * <tr><td>jrs CheckKeystoreFingerprint, LocateVendorTools, PollExport, PollImport, VerifyImport,
+ *     ValidateVendorImport,
  *     jrs.service ServiceSteps.WaitForServer (vendor strategy suite)</td>
  *     <td colspan="2">jrs StepIdempotencyTest#should_mutate_nothing_when_read_only_steps_execute_twice</td></tr>
  * <tr><td>jrs StartExport</td>
@@ -579,6 +580,7 @@ class IdempotencyCoverageTest {
           Map.entry(JRS + "strategy.PollExport", J_READ_ONLY),
           Map.entry(JRS + "strategy.PollImport", J_READ_ONLY),
           Map.entry(JRS + "strategy.VerifyImport", J_READ_ONLY),
+          Map.entry(JRS + "strategy.ValidateVendorImport", J_READ_ONLY),
           Map.entry(
               JRS + "strategy.StartExport",
               "jrs:strategy.RestStrategyExportTest#should_post_export_once_when_start_step_executes_twice;"

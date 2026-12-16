@@ -1,9 +1,11 @@
 package com.jaspersoft.jrsctl.jrs.strategy;
 
+import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.jrs.api.ExportImportStrategy;
 import com.jaspersoft.jrsctl.jrs.api.ExportRequest;
 import com.jaspersoft.jrsctl.jrs.api.ImportRequest;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -38,6 +40,17 @@ public final class RestStrategy implements ExportImportStrategy {
   }
 
   @Override
+  public boolean importMayHaveStarted(Context ctx) {
+    return Files.exists(RunFiles.in(ctx, RunFiles.IMPORT_STARTED))
+        || Files.exists(RunFiles.in(ctx, RunFiles.IMPORT_HANDLE));
+  }
+
+  @Override
+  public boolean importMayStillRun(Context ctx) {
+    return importMayHaveStarted(ctx) && !Files.exists(RunFiles.in(ctx, RunFiles.IMPORT_SETTLED));
+  }
+
+  @Override
   public boolean requiresServiceStop() {
     return false;
   }
@@ -64,7 +77,7 @@ public final class RestStrategy implements ExportImportStrategy {
     }
     List<Step> steps = new ArrayList<>();
     steps.add(new CheckKeystoreFingerprint(IMPORT_PHASE, request));
-    steps.add(new StartImport(request));
+    steps.add(new StartImport(request, polling));
     steps.add(new PollImport(polling));
     steps.add(new VerifyImport());
     return List.copyOf(steps);
