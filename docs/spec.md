@@ -491,6 +491,7 @@ Compensations restore from Snapshot in reverse. After `RecordInstalled`, rollbac
 
 - Rollback is LIFO per file and per requirement: if any file owned by hotfix N is also owned by a later installed hotfix, or a later installed hotfix's manifest `requires` N, rollback of N is refused with the list of blocking hotfix ids. `--cascade` rolls back the blocking hotfixes first, newest to oldest, in one Plan.
 - The plan is built from the manifest in the installing run's bundle copy (`runs/<installRunId>/bundle/`); without it the SQL rollback scripts and the restart requirement are unknown, so planning refuses (exit 2) rather than roll back partially.
+- Planning also refuses (exit 2) when a file the chain owns no longer holds the hash the newest hotfix of the chain left there (changed or missing since: a hand edit or a package applied outside jrsctl), since restoring the snapshot would silently undo that change; and when a hotfix carries SQL rollback scripts but `database.type` is not configured, since the scripts to run cannot be chosen. A recovered run skips the hash check: its chain is partly rolled back already.
 - Steps: `StopService` (if the manifest says `restart: required` or any file lies under WEB-INF/lib or WEB-INF/classes, the rule apply follows) → `RestoreSnapshot` (verify hashes before and after) → `RunSqlRollback` (when the manifest holds rollback scripts and is not `irreversible`) → `StartService` + `WaitForServer` → `RecordRolledBack`.
 
 ### 8.4 Commands

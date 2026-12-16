@@ -436,6 +436,12 @@ public final class DefaultHotfixOperations implements HotfixOperations {
       }
     }
 
+    // A recovered run's chain is partly rolled back already, so its files no longer hold the
+    // installed hashes; the check is for a fresh rollback only.
+    if (options.chain().isEmpty()) {
+      refuseChangedFiles(store, chain);
+    }
+
     List<Step> steps = new ArrayList<>();
     List<Path> touched = new ArrayList<>();
     List<Path> backups = new ArrayList<>();
@@ -451,6 +457,22 @@ public final class DefaultHotfixOperations implements HotfixOperations {
       String phase = chain.size() > 1 ? RollbackSteps.PHASE + ":" + id : RollbackSteps.PHASE;
       Path bundleDir = rt.home().runDir(hotfix.installedRunId()).resolve(ApplyInput.BUNDLE_DIR);
       Optional<Manifest> manifest = storedManifest(bundleDir);
+      // Without database.type the rollback scripts cannot be chosen, and skipping them would
+      // report success with the schema change still applied (GA review #86).
+      if (dbType.isEmpty()
+          && manifest
+              .map(
+                  m ->
+                      m.rollback() != Manifest.Rollback.IRREVERSIBLE
+                          && m.sql().stream().anyMatch(e -> e.rollbackFile().isPresent()))
+              .orElse(false)) {
+        throw new HotfixException(
+            HotfixException.PRECHECK,
+            id
+                + " carries SQL scripts, but database.type is not set in the configuration, so"
+                + " the rollback scripts to run cannot be chosen",
+            "set database.type in config.yaml (run jrsctl init) and run the rollback again");
+      }
       List<Manifest.SqlEntry> sql = manifest.flatMap(m -> dbType.map(m::sqlFor)).orElse(List.of());
       RollbackSteps.Input in =
           new RollbackSteps.Input(hotfix, files, manifest, bundleDir, sql, phase, suffix);
@@ -587,6 +609,48 @@ public final class DefaultHotfixOperations implements HotfixOperations {
 
   /** The run id of a row no run wrote: recorded hotfixes have no run directory or bundle copy. */
   static final String RECORDED_RUN_ID = "recorded";
+
+  /**
+   * Refuses (exit 2) when a file of the chain no longer holds the hash the newest hotfix of the
+   * chain that owns it left there. Restoring the snapshot would silently undo whatever changed it
+   * since: a hand edit or a package applied outside jrsctl (GA review #85).
+   */
+  private void refuseChangedFiles(StateStore store, List<String> chain) {
+    // newest first: the first owner of a path in the chain wrote what should be there now
+    Map<Path, HotfixFile> newest = new LinkedHashMap<>();
+    for (String id : chain) {
+      for (HotfixFile f : store.hotfixFiles(id)) {
+        newest.putIfAbsent(f.path(), f);
+      }
+    }
+    List<String> changed = new ArrayList<>();
+    for (HotfixFile f : newest.values()) {
+      boolean deleted = "delete".equals(f.action());
+      if (!deleted && f.afterSha256().isEmpty()) {
+        continue; // no recorded hash to compare against
+      }
+      Optional<String> actual = FileTarget.hashOf(rt.files(), f.path());
+      boolean same =
+          deleted
+              ? actual.isEmpty()
+              : actual.isPresent() && actual.get().equalsIgnoreCase(f.afterSha256().get());
+      if (!same) {
+        changed.add(
+            f.path()
+                + (actual.isPresent() ? " has changed" : " is missing")
+                + " since "
+                + f.hotfixId()
+                + " was applied");
+      }
+    }
+    if (!changed.isEmpty()) {
+      throw new HotfixException(
+          HotfixException.PRECHECK,
+          "rolling back would undo changes made after the hotfix: " + String.join("; ", changed),
+          "put the files back as the hotfix left them, or undo the later change first and"
+              + " roll back by hand from the snapshot");
+    }
+  }
 
   private Optional<Manifest> storedManifest(Path bundleDir) {
     Path file = bundleDir.resolve(HotfixBundle.MANIFEST);

@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-16 (hotfix rollback refuses changed files and a missing database.type; GA review #85, #86)
+
+- §8.4: `hotfix rollback` planning refuses (exit 2) when an owned file no longer holds the hash the newest hotfix of the chain left there, and when the hotfix has SQL rollback scripts but `database.type` is not set. Before, the first silently undid later changes and the second skipped the SQL rollback and reported success.
+
 ## Draft 1.2 amendment — 2026-12-16 (Jackson datatype modules in the approved list; GA review #292)
 
 - §13.3: `jackson-datatype-jdk8` and `jackson-datatype-jsr310` are listed with `jackson-databind`; the code has used them since the first phases, and they come from the same Jackson release and BOM, so no ADR is needed.

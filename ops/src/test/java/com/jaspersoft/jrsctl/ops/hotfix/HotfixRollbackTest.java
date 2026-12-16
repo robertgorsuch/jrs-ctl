@@ -111,6 +111,30 @@ class HotfixRollbackTest {
     }
   }
 
+  /** GA review #85: restoring the snapshot would silently undo a change made since. */
+  @Test
+  void should_refuse_rollback_with_exit_2_when_an_owned_file_changed_since_apply()
+      throws IOException {
+    try (HotfixFixture f = HotfixFixture.create(tmp)) {
+      assertThat(f.run(f.ops().planApply(f.buildWebInf(), SIGNED), "r-apply"))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      HotfixFixture.write(f.target(HotfixFixture.FOO), "foo patched by hand after the hotfix");
+      String handPatched = f.sha(HotfixFixture.FOO);
+
+      assertThatThrownBy(() -> f.ops().planRollback(HotfixFixture.ID, PLAIN))
+          .isInstanceOf(HotfixException.class)
+          .hasMessageContaining("foo-1.2.3.jar has changed since " + HotfixFixture.ID)
+          .satisfies(e -> assertThat(((HotfixException) e).exitCode()).isEqualTo(2));
+      assertThat(f.sha(HotfixFixture.FOO)).isEqualTo(handPatched);
+      assertThat(f.store().installedHotfixes()).hasSize(1);
+
+      Files.delete(f.target(HotfixFixture.FIX));
+      HotfixFixture.write(f.target(HotfixFixture.FOO), HotfixFixture.NEW_FOO);
+      assertThatThrownBy(() -> f.ops().planRollback(HotfixFixture.ID, PLAIN))
+          .hasMessageContaining("fix.properties is missing since " + HotfixFixture.ID);
+    }
+  }
+
   @Test
   void should_allow_reapply_after_rollback() throws IOException {
     try (HotfixFixture f = HotfixFixture.create(tmp)) {

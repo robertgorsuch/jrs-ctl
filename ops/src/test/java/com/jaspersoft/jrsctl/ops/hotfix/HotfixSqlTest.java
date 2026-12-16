@@ -1,6 +1,7 @@
 package com.jaspersoft.jrsctl.ops.hotfix;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Plan;
@@ -308,6 +309,26 @@ class HotfixSqlTest {
       assertThat(outcome).isInstanceOf(RunOutcome.PrecheckFailed.class);
       assertThat(((RunOutcome.PrecheckFailed) outcome).stepId()).isEqualTo("preflight");
       assertThat(((RunOutcome.PrecheckFailed) outcome).message()).contains("database: refused");
+    }
+  }
+
+  /** GA review #86: skipping the rollback scripts would leave the schema change applied. */
+  @Test
+  void should_refuse_rollback_with_exit_2_when_database_type_is_no_longer_configured()
+      throws IOException {
+    try (HotfixFixture f = withDatabase(tmp)) {
+      Path zip = f.build(f.bundleDir("sql", sqlManifest("snapshot", ""), files(true)));
+      assertThat(f.run(f.ops().planApply(zip, SIGNED), "r-sql"))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+
+      assertThatThrownBy(
+              () ->
+                  f.opsWithoutDatabaseType()
+                      .planRollback(HotfixFixture.ID, new RollbackOptions(false)))
+          .isInstanceOf(HotfixException.class)
+          .hasMessageContaining("database.type is not set")
+          .satisfies(e -> assertThat(((HotfixException) e).exitCode()).isEqualTo(2));
+      assertThat(f.store().installedHotfixes()).hasSize(1);
     }
   }
 
