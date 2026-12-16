@@ -16,6 +16,9 @@ public final class FakeServiceController implements ServiceController {
   public boolean stopFails;
   public boolean startFails;
 
+  /** Called at the start of every {@code start}; a test cancels the run's token here (Ctrl-C). */
+  public Runnable onStart = () -> {};
+
   /** When set, {@code stop} leaves the service in this state (a stop that went wrong half-way). */
   public java.util.Optional<State> stopLeaves = java.util.Optional.empty();
 
@@ -46,6 +49,7 @@ public final class FakeServiceController implements ServiceController {
   @Override
   public State start(Duration timeout) {
     events.add("start");
+    onStart.run();
     if (!startFails) {
       platform.serviceState = State.RUNNING;
     }

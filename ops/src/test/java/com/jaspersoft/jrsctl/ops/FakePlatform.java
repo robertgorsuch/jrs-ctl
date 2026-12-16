@@ -79,6 +79,12 @@ public final class FakePlatform implements Platform {
    */
   public Optional<Path> failReplaceOf = Optional.empty();
 
+  /**
+   * Called with the target of every {@code atomicReplace} before it acts: a test cancels the run's
+   * token here to cancel in the middle of a swap, like Ctrl-C.
+   */
+  public Consumer<Path> beforeReplace = target -> {};
+
   /** When false, no file's owner can be given back after a swap (#157). */
   public boolean ownerRestorable = true;
 
@@ -200,6 +206,7 @@ public final class FakePlatform implements Platform {
 
       @Override
       public void atomicReplace(Path source, Path target) throws IOException {
+        beforeReplace.accept(target);
         if (failReplaceOf.isPresent()
             && failReplaceOf
                 .get()

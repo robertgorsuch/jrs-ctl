@@ -699,8 +699,14 @@ public final class UpgradeFixture implements AutoCloseable {
   }
 
   public RunOutcome run(Plan plan, String runId, RunOptions options) {
+    return run(plan, runId, options, new CancellationToken());
+  }
+
+  /** Runs with the given token, so a test can cancel from inside a step (Ctrl-C, SIGTERM). */
+  public RunOutcome run(Plan plan, String runId, RunOptions options, CancellationToken token) {
     Runner runner = new Runner(store(), events::add, fake.clock, Sleeper.none());
-    return runner.run(plan, ctx(runId), plan.fingerprint(), options);
+    Context ctx = new Context(runId, fake.home, services.platform(), token, java.util.Map.of());
+    return runner.run(plan, ctx, plan.fingerprint(), options);
   }
 
   public String sha(Path file) throws IOException {

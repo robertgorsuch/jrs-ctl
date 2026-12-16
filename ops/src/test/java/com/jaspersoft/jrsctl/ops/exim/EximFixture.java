@@ -112,6 +112,9 @@ final class EximFixture implements AutoCloseable {
     return new DefaultExportImportOperations(services, strategies);
   }
 
+  /** The token of every run this fixture starts; a test cancels it from inside a step. */
+  final CancellationToken token = new CancellationToken();
+
   Context context(String runId) {
     Map<Class<?>, Object> map = new HashMap<>();
     map.put(Services.class, services);
@@ -120,7 +123,7 @@ final class EximFixture implements AutoCloseable {
     map.put(JrsAdapter.class, new DeferredJrsAdapter(services.adapter()));
     map.put(Redactor.class, services.redactor());
     map.put(SecretResolver.class, services.secrets());
-    return new Context(runId, services.home(), platform, new CancellationToken(), map);
+    return new Context(runId, services.home(), platform, token, map);
   }
 
   /** The hex SHA-256 an export's sidecar records for {@code file} (issue #185). */
