@@ -14,6 +14,7 @@ import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.EventSink;
 import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.platform.ServiceController;
+import com.jaspersoft.jrsctl.core.platform.Trees;
 import com.jaspersoft.jrsctl.core.secrets.SecretRef;
 import com.jaspersoft.jrsctl.core.state.HotfixInstalled;
 import com.jaspersoft.jrsctl.core.state.HotfixState;
@@ -320,6 +321,52 @@ class UpgradeStepIdempotencyTest {
 
       assertThat(f.packageDir.resolve("buildomatic").resolve("default_master.properties"))
           .doesNotExist();
+    }
+  }
+
+  /**
+   * GHSA-vg6x group 169: the vendor validation renders the staged file, database password included,
+   * into build_conf/default; a rehearsal that found no such folder removes it again.
+   */
+  @Test
+  void should_remove_the_rendered_config_when_a_rehearsal_unstages_the_package() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Plan plan = f.ops().planTest(newdb(f));
+      Path conf = f.packageDir.resolve("buildomatic").resolve("build_conf");
+      Trees.deleteRecursively(conf);
+      Context ctx = start(f, plan, "r-rc");
+      Idempotency.runUpTo(plan, ctx, "run-vendor-test", f.events::add);
+      // what the vendor's gen-config would have written during the validation
+      Files.createDirectories(conf.resolve("default"));
+      Files.writeString(
+          conf.resolve("default").resolve("js.jdbc.properties"),
+          "password=s3cret",
+          StandardCharsets.UTF_8);
+
+      Step unstage = Idempotency.step(plan, "unstage-target-package");
+      Idempotency.executeOk(unstage, ctx, f.events::add);
+      Idempotency.executeOk(unstage, ctx, f.events::add);
+
+      assertThat(conf).doesNotExist();
+    }
+  }
+
+  /**
+   * The same folder present before the rehearsal is the operator's: kept, and named in a warning.
+   */
+  @Test
+  void should_keep_and_name_an_existing_rendered_config_when_a_rehearsal_unstages()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Plan plan = f.ops().planTest(newdb(f));
+      Path rendered = f.packageDir.resolve("buildomatic").resolve("build_conf").resolve("default");
+      Files.createDirectories(rendered);
+      Context ctx = start(f, plan, "r-rk");
+      Idempotency.runUpTo(plan, ctx, "unstage-target-package", f.events::add);
+
+      assertThat(rendered).isDirectory();
+      assertThat(f.logs())
+          .anyMatch(l -> l.contains(rendered.toString()) && l.contains("clean-config"));
     }
   }
 
