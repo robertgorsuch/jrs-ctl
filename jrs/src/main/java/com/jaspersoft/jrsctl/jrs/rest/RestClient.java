@@ -171,6 +171,14 @@ public final class RestClient {
   private volatile Optional<String> lastLogin = Optional.empty();
 
   private final Set<String> refused = ConcurrentHashMap.newKeySet();
+
+  /**
+   * What the JDK throws when a server's 401 reaches an installed authenticator that answers null
+   * for it (ours answers only proxy challenges); see {@link #serverRefusal}.
+   */
+  static final String NO_CREDENTIALS = "No credentials provided";
+
+  private final boolean proxyAuthenticator;
   private final byte[] fingerprintKey = newFingerprintKey();
 
   private RestClient(Builder b) {
@@ -185,6 +193,7 @@ public final class RestClient {
     this.idleTimeout = b.idleTimeout;
     this.correlationId = b.correlationId;
     this.cookies = new CookieManager();
+    this.proxyAuthenticator = b.proxyHost.isPresent() && b.proxyUser.isPresent();
     HttpClient.Builder hb =
         HttpClient.newBuilder()
             .connectTimeout(CONNECT_TIMEOUT)
@@ -818,6 +827,10 @@ public final class RestClient {
     try {
       response = http.send(request, handler);
     } catch (IOException e) {
+      Optional<Response> refusal = serverRefusal(e);
+      if (refusal.isPresent()) {
+        return refusal.get();
+      }
       throw unreachable(method, uri, e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
@@ -896,6 +909,10 @@ public final class RestClient {
       } catch (ExecutionException e) {
         Throwable cause = e.getCause() == null ? e : e.getCause();
         if (cause instanceof IOException io) {
+          Optional<Response> refusal = serverRefusal(io);
+          if (refusal.isPresent()) {
+            return refusal.get();
+          }
           throw unreachable(method, uri, io);
         }
         if (cause instanceof RuntimeException re) {
@@ -1194,6 +1211,19 @@ public final class RestClient {
       auditHook.accept("FAIL isolated-mode refused request to " + safe(uri));
       throw violation;
     }
+  }
+
+  /**
+   * GA review #46: with a proxy user configured the JDK hands the server's own 401 to the proxy
+   * authenticator, which gives nothing for a server challenge, and the JDK then fails the exchange
+   * with {@link #NO_CREDENTIALS} instead of returning the response. That is the server refusing the
+   * credentials, so it is returned as the 401 it was (without its body, which the JDK drops), and
+   * the session, #313 and strategy guards see it as such.
+   */
+  private Optional<Response> serverRefusal(IOException e) {
+    return proxyAuthenticator && NO_CREDENTIALS.equals(e.getMessage())
+        ? Optional.of(new Response(401, "", Map.of()))
+        : Optional.empty();
   }
 
   private JrsUnreachableException unreachable(String method, URI uri, IOException e) {

@@ -448,6 +448,36 @@ class RestClientTest {
   }
 
   /**
+   * GA review #46: with a proxy user configured the JDK consults the proxy authenticator for the
+   * server's own 401 too, and fails the exchange when it gets no credentials; that is the server
+   * refusing the login, not the server being out of reach.
+   */
+  @Test
+  void should_return_the_servers_401_when_a_proxy_user_is_configured() {
+    wm.stubFor(
+        get(urlPathEqualTo("/jasperserver-pro/rest_v2/serverInfo"))
+            .willReturn(
+                aResponse()
+                    .withStatus(401)
+                    .withHeader("WWW-Authenticate", "Basic realm=\"Protected Area\"")));
+    try (Secret pw = Secret.fromString("proxy-pw")) {
+      RestClient client =
+          builder(new Redactor())
+              .proxy(
+                  "proxy.corp",
+                  3128,
+                  java.util.Optional.of("u"),
+                  java.util.Optional.of(pw),
+                  List.of("localhost"))
+              .build();
+
+      RestClient.Response r = client.get("/rest_v2/serverInfo");
+
+      assertThat(r.status()).isEqualTo(401);
+    }
+  }
+
+  /**
    * The JDK refuses Basic authentication on CONNECT tunnels unless told otherwise, so every
    * https:// base URL through an authenticated proxy got 407; the client enables it when a proxy
    * user is configured.
