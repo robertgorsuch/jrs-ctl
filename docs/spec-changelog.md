@@ -3,6 +3,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (hotfix rollback refuses changed files and a missing database.type; GA review #85, #86)
 
 - §8.4: `hotfix rollback` planning refuses (exit 2) when an owned file no longer holds the hash the newest hotfix of the chain left there, and when the hotfix has SQL rollback scripts but `database.type` is not set. Before, the first silently undid later changes and the second skipped the SQL rollback and reported success.
+## Draft 1.2 amendment — 2026-12-16 (repository load re-checks its inputs on resume; GA review #88)
+
+- §10.5: `render-config` pins the SHA-256 of `default_master.properties` in the run directory; every vendor step's precheck compares the file with the pin (or, before it, with the plan's reading), and `import-export`'s precheck hashes the export again. A resume after either changed refuses instead of running the vendor targets against the new inputs.
+
 ## Draft 1.2 amendment — 2026-12-16 (the schema marker records its server; GA review #89)
 
 - §10.5: `schema.created` also holds the SHA-256 of the admin URL the schema was created through; a compensation whose configured admin URL hashes differently, or whose marker has no hash, refuses (exit 4) instead of dropping a schema of the same name on another server.

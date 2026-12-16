@@ -145,4 +145,53 @@ class RepositoryLoadCrashRecoveryTest {
       assertThat(f.jdbc.executed).noneMatch(sql -> sql.startsWith("DROP DATABASE"));
     }
   }
+
+  /**
+   * GA review #88: the rebuilt plan reads the properties as they are now, so the resume compares
+   * them with the hash the run pinned when it started using them.
+   */
+  @Test
+  void should_refuse_to_resume_when_default_master_changed_after_the_crash() throws Exception {
+    try (LoadFixture f = LoadFixture.create(tmp)) {
+      crash(f, f.ops().planLoad(f.options()), "r-load-edited");
+      f.master(
+          LoadFixture.MASTER + System.lineSeparator() + "dbPort=5433" + System.lineSeparator());
+      String vendorLog = f.vendorLogText();
+
+      RunOutcome outcome =
+          recovery(f)
+              .resume(
+                  f.ops().planLoad(f.options()),
+                  "r-load-edited",
+                  f.ctx("r-load-edited"),
+                  RunOptions.DEFAULT);
+
+      assertThat(outcome)
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.PrecheckFailed.class);
+      assertThat(((RunOutcome.PrecheckFailed) outcome).message())
+          .contains("changed since this run started using it");
+      assertThat(f.vendorLogText()).as("no vendor target ran again").isEqualTo(vendorLog);
+      assertThat(f.store().pendingRuns()).extracting(r -> r.runId()).contains("r-load-edited");
+    }
+  }
+
+  /** GA review #88: the export is checked again right before js-import, not only at adoption. */
+  @Test
+  void should_refuse_to_import_when_the_export_changed_after_the_crash() throws Exception {
+    try (LoadFixture f = LoadFixture.create(tmp)) {
+      Plan plan = f.ops().planLoad(f.options());
+      crash(f, plan, "r-load-swapped");
+      Files.write(f.export, new byte[] {1, 2, 3}, java.nio.file.StandardOpenOption.APPEND);
+
+      RunOutcome outcome =
+          recovery(f).resume(plan, "r-load-swapped", f.ctx("r-load-swapped"), RunOptions.DEFAULT);
+
+      assertThat(outcome)
+          .as(String.join("\n", f.logs()))
+          .isNotInstanceOf(RunOutcome.Succeeded.class);
+      assertThat(outcome.toString()).contains("changed since the plan was made");
+      assertThat(f.vendorLogText()).doesNotContain("js-import --input-zip");
+    }
+  }
 }
