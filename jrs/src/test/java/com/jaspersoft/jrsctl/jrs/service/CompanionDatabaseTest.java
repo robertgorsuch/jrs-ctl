@@ -122,6 +122,36 @@ class CompanionDatabaseTest {
         .isEmpty();
   }
 
+  /** {@code sc qc} on a bundled install reports the 8.3 short form of the binary's path. */
+  @Test
+  void should_match_a_short_name_binary_to_its_long_installation_directory(
+      @org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    Path root = java.nio.file.Files.createDirectories(tmp.resolve("jasperreports-server-10.0.0"));
+    Path bin = java.nio.file.Files.createDirectories(root.resolve("postgresql").resolve("bin"));
+    Path pgCtl = java.nio.file.Files.writeString(bin.resolve("pg_ctl.exe"), "");
+    Path shortForm = shortName(pgCtl);
+    assertThat(CompanionDatabase.under(Optional.of(shortForm.toString()), root)).isTrue();
+    assertThat(CompanionDatabase.under(Optional.of(pgCtl.toString()), root)).isTrue();
+    assertThat(CompanionDatabase.under(Optional.of(tmp.resolve("other").toString()), root))
+        .isFalse();
+  }
+
+  /** The 8.3 form Windows gives a path whose names are long; the path itself elsewhere. */
+  private static Path shortName(Path p) throws Exception {
+    if (!System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("win")) {
+      return p;
+    }
+    Process proc =
+        new ProcessBuilder("cmd.exe", "/c", "for %I in (\"" + p + "\") do @echo %~sI")
+            .redirectErrorStream(true)
+            .start();
+    String out =
+        new String(proc.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+            .strip();
+    proc.waitFor();
+    return out.isEmpty() ? p : Path.of(out);
+  }
+
   @Test
   void should_take_the_executable_from_a_quoted_or_bare_command_line() {
     assertThat(CompanionDatabase.executable("\"C:\\a b\\pg_ctl.exe\" runservice"))

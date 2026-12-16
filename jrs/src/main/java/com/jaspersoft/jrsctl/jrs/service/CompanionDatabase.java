@@ -90,15 +90,30 @@ public final class CompanionDatabase {
     return Optional.empty();
   }
 
-  /** Whether {@code binary} is a path under {@code root}; an unknown binary never is. */
+  /**
+   * Whether {@code binary} is a path under {@code root}; an unknown binary never is. Both sides are
+   * compared as written and as real paths too, because {@code sc qc} reports the 8.3 short form
+   * ({@code C:\\JASPER~1\\...}) the bundled installer registered.
+   */
   static boolean under(Optional<String> binary, Path root) {
     if (binary.isEmpty()) {
       return false;
     }
+    Path candidate;
     try {
-      return Path.of(binary.get()).toAbsolutePath().normalize().startsWith(root);
+      candidate = Path.of(binary.get()).toAbsolutePath().normalize();
     } catch (InvalidPathException e) {
       return false;
+    }
+    return candidate.startsWith(root) || canonical(candidate).startsWith(canonical(root));
+  }
+
+  /** The real path when it resolves, else the path as given (read-only metadata lookup). */
+  private static Path canonical(Path p) {
+    try {
+      return p.toRealPath();
+    } catch (java.io.IOException | RuntimeException e) {
+      return p;
     }
   }
 
