@@ -132,6 +132,46 @@ class MasterPropertiesTest {
     assertThat(Files.readString(file, StandardCharsets.ISO_8859_1)).isEqualTo(ORIGINAL);
   }
 
+  /**
+   * GHSA-vg6x group 154: a fresh package staged by a run that lost its backup (resume in a new run
+   * directory) must not have jrsctl's own file, passwords included, kept as the "original".
+   */
+  @Test
+  void should_not_back_up_jrsctls_own_file_as_the_original_when_restaging() throws IOException {
+    MasterProperties.stage(
+        buildomatic,
+        Map.of("dbType", "mysql"),
+        Map.of("dbPassword", "s3cret".toCharArray()),
+        runDir);
+    Path otherRun = tmp.resolve("runs").resolve("r-2");
+
+    MasterProperties.stage(
+        buildomatic,
+        Map.of("dbType", "mysql"),
+        Map.of("dbPassword", "s3cret".toCharArray()),
+        otherRun);
+    MasterProperties.restore(buildomatic, otherRun);
+
+    assertThat(file).doesNotExist();
+    assertThat(MasterProperties.backupFor(otherRun)).doesNotExist();
+  }
+
+  /** The same with a vendor original: only the vendor's part is kept and put back. */
+  @Test
+  void should_back_up_only_the_vendor_part_when_restaging_a_staged_original() throws IOException {
+    Files.writeString(file, ORIGINAL, StandardCharsets.ISO_8859_1);
+    MasterProperties.stage(
+        buildomatic, Map.of("dbHost", "h"), Map.of("dbPassword", "s3cret".toCharArray()), runDir);
+    Path otherRun = tmp.resolve("runs").resolve("r-2");
+
+    MasterProperties.stage(buildomatic, Map.of("dbHost", "h2"), otherRun);
+    MasterProperties.restore(buildomatic, otherRun);
+
+    assertThat(Files.readString(file, StandardCharsets.ISO_8859_1))
+        .isEqualTo(ORIGINAL.replace("\n", System.lineSeparator()))
+        .doesNotContain("s3cret");
+  }
+
   @Test
   void should_leave_the_restored_original_alone_when_restored_twice() throws IOException {
     Files.writeString(file, ORIGINAL, StandardCharsets.ISO_8859_1);

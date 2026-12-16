@@ -1,5 +1,6 @@
 package com.jaspersoft.jrsctl.jrs.vendor;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -94,8 +95,16 @@ public final class MasterProperties {
     Path file = buildomaticDir.resolve(Buildomatic.MASTER_PROPERTIES);
     Path backup = backupFor(runDir);
     Files.createDirectories(runDir);
+    // GHSA-vg6x group 154: a file that already carries jrsctl's header is jrsctl's own (a resumed
+    // run whose backup went with the run directory, or a package an interrupted run staged), not
+    // the vendor's original: only what precedes jrsctl's header is the vendor's, and a file with
+    // nothing there (a fresh package) gets no backup, so the rollback deletes it
     if (!Files.exists(backup) && Files.isRegularFile(file)) {
-      Files.copy(file, backup, StandardCopyOption.COPY_ATTRIBUTES);
+      if (isStaged(file)) {
+        backupVendorPart(file, backup);
+      } else {
+        Files.copy(file, backup, StandardCopyOption.COPY_ATTRIBUTES);
+      }
     }
     Optional<Path> original = Files.isRegularFile(backup) ? Optional.of(backup) : Optional.empty();
     Path tmp = buildomaticDir.resolve(Buildomatic.MASTER_PROPERTIES + ".jrsctl-tmp");
@@ -222,6 +231,43 @@ public final class MasterProperties {
       Files.delete(backup);
     } else if (isStaged(file)) {
       Files.deleteIfExists(file);
+    }
+  }
+
+  /**
+   * Writes the part of a staged file that came from the vendor's original (every line before the
+   * override header, less the blank lines {@link #stage} added) to {@code backup} in the run
+   * directory; writes nothing when that part is blank.
+   */
+  private static void backupVendorPart(Path file, Path backup) throws IOException {
+    String header = "#" + OVERRIDE_HEADER;
+    byte[] newline = System.lineSeparator().getBytes(StandardCharsets.ISO_8859_1);
+    Path partial = backup.resolveSibling(backup.getFileName() + ".part");
+    boolean any = false;
+    try (BufferedReader in = Files.newBufferedReader(file, StandardCharsets.ISO_8859_1)) {
+      try (OutputStream out = Files.newOutputStream(partial)) {
+        int blanks = 0;
+        for (String line = in.readLine(); line != null; line = in.readLine()) {
+          if (line.startsWith(header)) {
+            break;
+          }
+          if (line.isEmpty()) {
+            blanks++;
+            continue;
+          }
+          for (; blanks > 0; blanks--) {
+            out.write(newline);
+          }
+          out.write(line.getBytes(StandardCharsets.ISO_8859_1));
+          out.write(newline);
+          any = true;
+        }
+      }
+    }
+    if (any) {
+      Files.move(partial, backup, StandardCopyOption.REPLACE_EXISTING);
+    } else {
+      Files.delete(partial);
     }
   }
 
