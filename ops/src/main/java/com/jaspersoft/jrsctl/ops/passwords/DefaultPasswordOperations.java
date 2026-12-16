@@ -68,7 +68,7 @@ public final class DefaultPasswordOperations implements PasswordOperations {
                     s.platform().processes(),
                     s.platform().files(),
                     s.redactor(),
-                    VendorTools.DEFAULT_TIMEOUT,
+                    s.config().vendor().toolTimeout(),
                     s.config().envSecretNames())));
   }
 

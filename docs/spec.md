@@ -182,6 +182,7 @@ database:                               # required only for hotfixes that carry 
 vendor:
   javaHome: /opt/jasperreports-server/java   # JDK used to run buildomatic; never jrsctl's bundled runtime
   sourceJavaHome: null                      # optional (ADR-0065): JDK for the tools of the version an upgrade starts from
+  timeoutMinutes: null                      # optional (GA review #66): one vendor-tool run's limit; absent = 120, 0 = no limit
 network:
   mode: isolated                        # isolated | public
   proxy: { host, port, username, passwordRef, noProxy: [host | .suffix] }

@@ -49,8 +49,12 @@ import org.slf4j.MDC;
  */
 public final class VendorTools {
 
-  /** Default wall-clock limit for one vendor-tool run. */
-  public static final Duration DEFAULT_TIMEOUT = Duration.ofHours(2);
+  /**
+   * Default wall-clock limit for one vendor-tool run; {@code vendor.timeoutMinutes} overrides it
+   * through {@link com.jaspersoft.jrsctl.core.config.Config.Vendor#toolTimeout()}.
+   */
+  public static final Duration DEFAULT_TIMEOUT =
+      com.jaspersoft.jrsctl.core.config.Config.Vendor.DEFAULT_TIMEOUT;
 
   /**
    * How many output lines a {@link VendorRun} keeps for failure messages: the last ones, or, once

@@ -50,15 +50,25 @@ public final class Strategies {
     this.vendor = Objects.requireNonNull(vendor, "vendor");
   }
 
-  /** Production wiring: real polling, vendor tools built on the platform. */
+  /** Production wiring with the default vendor-tool timeout. */
   public static Strategies standard(Platform platform, Redactor redactor) {
+    return standard(platform, redactor, VendorTools.DEFAULT_TIMEOUT);
+  }
+
+  /**
+   * Production wiring: real polling, vendor tools built on the platform and bounded by {@code
+   * vendorTimeout} ({@code vendor.timeoutMinutes}; zero means no limit).
+   */
+  public static Strategies standard(
+      Platform platform, Redactor redactor, java.time.Duration vendorTimeout) {
     Objects.requireNonNull(platform, "platform");
     Objects.requireNonNull(redactor, "redactor");
+    Objects.requireNonNull(vendorTimeout, "vendorTimeout");
     return new Strategies(
         new RestStrategy(),
         new VendorCliStrategy(
             new BuildomaticLocator(platform),
-            new VendorTools(platform.processes(), platform.files(), redactor)));
+            new VendorTools(platform.processes(), platform.files(), redactor, vendorTimeout)));
   }
 
   public Selection select(

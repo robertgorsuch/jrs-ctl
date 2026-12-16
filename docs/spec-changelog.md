@@ -18,6 +18,9 @@
 ## Draft 1.2 amendment — 2026-12-16 (the schema marker records its server; GA review #89)
 
 - §10.5: `schema.created` also holds the SHA-256 of the admin URL the schema was created through; a compensation whose configured admin URL hashes differently, or whose marker has no hash, refuses (exit 4) instead of dropping a schema of the same name on another server.
+## Draft 1.2 amendment — 2026-12-16 (vendor.timeoutMinutes; GA review #66)
+
+- §5.1: `vendor.timeoutMinutes` bounds one vendor-tool run (js-export, js-import, js-ant, the upgrade scripts); absent means 120 minutes as before, 0 means no limit. A large repository's export or a samedb migration no longer has to finish within a fixed two hours.
 
 ## Draft 1.2 amendment — 2026-12-16 (Jackson datatype modules in the approved list; GA review #292)
 

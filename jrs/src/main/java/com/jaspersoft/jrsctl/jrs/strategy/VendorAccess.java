@@ -45,7 +45,9 @@ public record VendorAccess(
                 ctx.platform().processes(),
                 ctx.platform().files(),
                 ctx.has(Redactor.class) ? ctx.service(Redactor.class) : Redactor.global(),
-                VendorTools.DEFAULT_TIMEOUT,
+                ctx.has(Config.class)
+                    ? ctx.service(Config.class).vendor().toolTimeout()
+                    : VendorTools.DEFAULT_TIMEOUT,
                 ctx.has(Config.class) ? ctx.service(Config.class).envSecretNames() : Set.of()));
   }
 

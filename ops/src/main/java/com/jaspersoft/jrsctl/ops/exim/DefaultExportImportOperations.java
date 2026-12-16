@@ -145,7 +145,10 @@ public final class DefaultExportImportOperations implements ExportImportOperatio
   private final long restUploadLimit;
 
   public DefaultExportImportOperations(Services services) {
-    this(services, Strategies.standard(services.platform(), services.redactor()));
+    this(
+        services,
+        Strategies.standard(
+            services.platform(), services.redactor(), services.config().vendor().toolTimeout()));
   }
 
   public DefaultExportImportOperations(Services services, Strategies strategies) {
