@@ -429,22 +429,38 @@ final class PasswordSteps {
           + " changes nothing";
     }
 
+    /** What the dry run printed, captured by the precheck that ran it. */
+    private List<String> printed = List.of();
+
+    /**
+     * Runs the vendor's dry run itself: it changes nothing, and a failure here (database
+     * unreachable, wrong password in default_master.properties) must be a refusal with nothing
+     * changed, exit 2, not a failed run reported as rolled back (GA review group 118).
+     */
     @Override
     public CheckResult precheck(Context ctx) {
-      return tools();
+      CheckResult tools = tools();
+      if (tools instanceof CheckResult.Fail) {
+        return tools;
+      }
+      List<String> lines = new ArrayList<>();
+      Optional<StepResult> failure = ant(ctx, EventSink.discard(), DRY_RUN, lines);
+      if (failure.isPresent() && failure.get() instanceof StepResult.Failed f) {
+        return CheckResult.fail(f.failure().cause(), f.failure().nextAction());
+      }
+      printed = List.copyOf(lines);
+      return tools;
     }
 
     @Override
     public StepResult execute(Context ctx, EventSink out) {
-      List<String> lines = new ArrayList<>();
-      Optional<StepResult> failure = ant(ctx, out, DRY_RUN, lines);
-      if (failure.isPresent()) {
-        return failure.get();
+      for (String line : printed) {
+        info(ctx, out, line);
       }
       info(
           ctx,
           out,
-          PasswordCounts.parse(lines)
+          PasswordCounts.parse(printed)
               .map(c -> "before the migration: " + c.describe())
               .orElse("dry run finished; the utility printed no counts"));
       return StepResult.ok();

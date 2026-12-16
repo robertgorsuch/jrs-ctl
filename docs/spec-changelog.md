@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-16 (a failed passwords dry run is a refusal; GA review group 118)
+
+- `passwords migrate`: `migrate-passwords-dry-run` runs the vendor dry run as its precheck, so a failure (database unreachable, wrong password in `default_master.properties`) ends the run as a precheck refusal, exit 2, nothing changed, instead of exit 3 reported as rolled back.
+
 ## Draft 1.2 amendment — 2026-12-16 (hotfix rollback refuses changed files and a missing database.type; GA review #85, #86)
 
 - §8.4: `hotfix rollback` planning refuses (exit 2) when an owned file no longer holds the hash the newest hotfix of the chain left there, and when the hotfix has SQL rollback scripts but `database.type` is not set. Before, the first silently undid later changes and the second skipped the SQL rollback and reported success.
