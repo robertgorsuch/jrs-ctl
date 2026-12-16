@@ -33,6 +33,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (vendor.timeoutMinutes; GA review #66)
 
 - §5.1: `vendor.timeoutMinutes` bounds one vendor-tool run (js-export, js-import, js-ant, the upgrade scripts); absent means 120 minutes as before, 0 means no limit. A large repository's export or a samedb migration no longer has to finish within a fixed two hours.
+## Draft 1.2 amendment — 2026-12-16 (vendor import checks its inputs before the stop; GA review #57)
+
+- §9.2: the vendor import plan gains `import.validate-inputs`, a read-only step that runs the prechecks of the steps after the service stop (archive, source keystore and tools) and resolves the source keystore password reference; it is hoisted into the precheck phase, so a bad input ends the run with exit 2 before the pre-import snapshot and the stop instead of an outage and a rollback.
+
 ## Draft 1.2 amendment — 2026-12-16 (an import rollback waits for the server task to end; GA review #55)
 
 - §7.3, §9.4: `import.start`'s compensation, which runs before the phase's deletion and snapshot re-import, cancels a server import task still in progress or pending and waits (up to 10 minutes) for the server to report it finished or drop it; if it cannot confirm that, the compensation fails and the rollback stops before touching the repository (exit 4).

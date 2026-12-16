@@ -126,6 +126,7 @@ class VendorCliStrategyTest {
         .containsExactly(
             "import.check-keystore",
             "import.locate-vendor-tools",
+            "import.validate-inputs",
             "import.stop-service",
             "import.source-keystore",
             "import.js-import",
@@ -217,6 +218,36 @@ class VendorCliStrategyTest {
     assertThat(((RunOutcome.PrecheckFailed) outcome).message()).contains("vendor.javaHome");
     assertThat(fx.service.calls()).isEmpty();
     assertThat(fx.processes.requests()).isEmpty();
+  }
+
+  /** GA review #57: a missing archive is a precheck failure; the service is never stopped. */
+  @Test
+  void should_fail_precheck_without_stopping_the_service_when_the_archive_is_missing() {
+    Config config = StrategyFixture.vendorConfig(installDir, Optional.of(javaHome));
+    Context ctx = fx.context(config, new FakeJrsAdapter());
+
+    RunOutcome outcome = fx.run(strategy.importSteps(importRequest(Optional.empty())), ctx);
+
+    assertThat(outcome).isInstanceOf(RunOutcome.PrecheckFailed.class);
+    assertThat(((RunOutcome.PrecheckFailed) outcome).message()).contains("missing or empty");
+    assertThat(fx.service.calls()).isEmpty();
+    assertThat(fx.processes.requests()).isEmpty();
+  }
+
+  /** GA review #57: a source keystore that is not there is refused before the stop as well. */
+  @Test
+  void should_fail_precheck_without_stopping_the_service_when_the_source_keystore_is_missing()
+      throws IOException {
+    Files.writeString(tmp.resolve("in.zip"), "PK");
+    Config config = StrategyFixture.vendorConfig(installDir, Optional.of(javaHome));
+    Context ctx = fx.context(config, new FakeJrsAdapter());
+
+    RunOutcome outcome =
+        fx.run(strategy.importSteps(importRequest(Optional.of(tmp.resolve("absent.jrsks")))), ctx);
+
+    assertThat(outcome).isInstanceOf(RunOutcome.PrecheckFailed.class);
+    assertThat(((RunOutcome.PrecheckFailed) outcome).message()).contains("absent.jrsks");
+    assertThat(fx.service.calls()).isEmpty();
   }
 
   @Test

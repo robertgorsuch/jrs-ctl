@@ -501,6 +501,7 @@ class StepIdempotencyTest {
             new PollExport(fx.polling),
             new PollImport(fx.polling),
             new VerifyImport(),
+            new ValidateVendorImport("import", importRequest(Optional.empty()), List.of()),
             ServiceSteps.waitForServer(runtime(), "export", "export.wait-for-server"));
     Map<String, String> before = files();
 

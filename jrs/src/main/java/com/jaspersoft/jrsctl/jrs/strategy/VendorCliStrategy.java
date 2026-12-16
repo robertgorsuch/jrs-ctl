@@ -87,11 +87,15 @@ public final class VendorCliStrategy implements ExportImportStrategy {
     List<Step> steps = new ArrayList<>();
     steps.add(new CheckKeystoreFingerprint(IMPORT_PHASE, request));
     steps.add(new LocateVendorTools(IMPORT_PHASE, List.of(Buildomatic.IMPORT_SCRIPT), vendor));
-    steps.add(ServiceSteps.stop(runtime, IMPORT_PHASE, IMPORT_PHASE + STOP));
+    List<Step> afterStop = new ArrayList<>();
     if (request.sourceKeystore().isPresent()) {
-      steps.add(new ImportSourceKeystore(IMPORT_PHASE, request, vendor));
+      afterStop.add(new ImportSourceKeystore(IMPORT_PHASE, request, vendor));
     }
-    steps.add(new RunJsImport(request, vendor));
+    afterStop.add(new RunJsImport(request, vendor));
+    // GA review #57: their inputs are checked here, with the server up and before any snapshot
+    steps.add(new ValidateVendorImport(IMPORT_PHASE, request, afterStop));
+    steps.add(ServiceSteps.stop(runtime, IMPORT_PHASE, IMPORT_PHASE + STOP));
+    steps.addAll(afterStop);
     steps.add(ServiceSteps.start(runtime, IMPORT_PHASE, IMPORT_PHASE + START));
     steps.add(ServiceSteps.waitForServer(runtime, IMPORT_PHASE, IMPORT_PHASE + WAIT));
     return List.copyOf(steps);
