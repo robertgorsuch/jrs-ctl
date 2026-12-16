@@ -23,7 +23,9 @@ import java.util.TreeSet;
  * planner asks are recorded (the server identity, its capabilities and whether a URI exists); a
  * recording replays exactly the answers it holds and refuses any question it never saw, so a
  * recovered plan cannot silently differ from the one that was confirmed; the recording holds no
- * credentials, only version facts and repository URIs.
+ * credentials, only version facts and repository URIs. It also holds the one choice planning makes
+ * itself, the tag that makes the pre-import snapshot's name unique to the plan (GA review #63), so
+ * a recovered plan names the same file; a recording without one names the snapshot as before.
  */
 final class ServerInputs {
 
@@ -31,6 +33,15 @@ final class ServerInputs {
   private Set<Capability> capabilities;
   private String capabilitiesError;
   private final Map<String, Boolean> exists = new LinkedHashMap<>();
+  private String snapshotTag;
+
+  Optional<String> snapshotTag() {
+    return Optional.ofNullable(snapshotTag);
+  }
+
+  void snapshotTag(String tag) {
+    this.snapshotTag = tag;
+  }
 
   /** The adapter that answers from the real {@code target} and writes the answers down. */
   JrsAdapter recording(JrsAdapter target) {
@@ -135,6 +146,9 @@ final class ServerInputs {
     }
     ObjectNode ex = node.putObject("exists");
     exists.forEach(ex::put);
+    if (snapshotTag != null) {
+      node.put("snapshotTag", snapshotTag);
+    }
     return Json.write(node);
   }
 
@@ -169,6 +183,7 @@ final class ServerInputs {
     for (Map.Entry<String, JsonNode> e : node.path("exists").properties()) {
       in.exists.put(e.getKey(), e.getValue().asBoolean());
     }
+    Optional.ofNullable(node.get("snapshotTag")).ifPresent(t -> in.snapshotTag = t.asText());
     return in;
   }
 }

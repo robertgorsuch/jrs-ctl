@@ -367,6 +367,33 @@ class DefaultExportImportOperationsTest {
     }
   }
 
+  /**
+   * GA review #63: a second import of the same archive gets its own snapshot, so it never
+   * overwrites the first one's backup, and recovery names the snapshot the plan named.
+   */
+  @Test
+  void should_give_each_plan_its_own_snapshot_and_recovery_the_same_one() throws IOException {
+    sidecar(List.of("/public"), false);
+    adapter.existing = Optional.of(Set.of("/public"));
+    ImportOptions options = importOf(archive, true);
+    DefaultExportImportOperations planner = fx.ops();
+
+    Plan first = planner.planImport(options);
+    Plan second = planner.planImport(options);
+    String recorded = planner.recordedServerInputs(first).orElseThrow();
+    Plan recovered = planner.planImportRecovering(options, recorded);
+    Plan legacy =
+        planner.planImportRecovering(
+            options, recorded.replaceAll(",?\"snapshotTag\":\"[^\"]*\"", ""));
+
+    Path snapshot = first.summary().backupLocations().get(0);
+    assertThat(second.summary().backupLocations().get(0)).isNotEqualTo(snapshot);
+    assertThat(recovered.summary().backupLocations().get(0)).isEqualTo(snapshot);
+    assertThat(legacy.summary().backupLocations().get(0).getFileName().toString())
+        .as("a run recorded before tags keeps the name it was planned with")
+        .matches("pre-import-.*-[0-9a-f]{12}\\.zip");
+  }
+
   /** Issue #185: the sidecar's SHA-256 is compared first, before the snapshot and any stop. */
   @Test
   void should_verify_the_archive_checksum_first_when_the_archive_has_a_sidecar()
