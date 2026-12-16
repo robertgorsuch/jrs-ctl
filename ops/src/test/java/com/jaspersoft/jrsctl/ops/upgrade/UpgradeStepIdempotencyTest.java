@@ -703,17 +703,23 @@ class UpgradeStepIdempotencyTest {
     }
   }
 
+  /**
+   * GA review #68: the installed buildomatic's file can name another keystore than the one the
+   * server reads; the staged file follows the server's keystore, never that file.
+   */
   @Test
-  void should_copy_the_installed_keystore_init_properties_verbatim_when_the_installation_has_one()
+  void should_stage_the_servers_keystore_when_the_installed_buildomatic_names_another()
       throws Exception {
     try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
       UpgradeFixture.write(
           f.installDir.resolve("buildomatic").resolve("keystore.init.properties"),
-          "#installer\nks=/srv/jrs/home\nksp=/srv/jrs/home\n");
+          "#installer\nks=/srv/stale/home\nksp=/srv/stale/home\n");
       Path target = f.packageDir.resolve("buildomatic").resolve("keystore.init.properties");
       assertReexecutionConverges(
-          f, f.ops().planUpgrade(newdb(f)), "r-ksi-copy", "stage-keystore-init");
-      assertThat(target).hasContent("#installer\nks=/srv/jrs/home\nksp=/srv/jrs/home\n");
+          f, f.ops().planUpgrade(newdb(f)), "r-ksi-stale", "stage-keystore-init");
+      Properties written = load(target);
+      assertThat(Path.of(written.getProperty("ks"))).isEqualTo(f.keystoreDir);
+      assertThat(Path.of(written.getProperty("ksp"))).isEqualTo(f.keystoreDir);
     }
   }
 
@@ -760,7 +766,10 @@ class UpgradeStepIdempotencyTest {
       CheckResult result =
           Idempotency.step(plan, "stage-keystore-init").precheck(f.ctx("r-ksi-none"));
       assertThat(result).isInstanceOf(CheckResult.Fail.class);
-      assertThat(((CheckResult.Fail) result).message()).contains("new keystore");
+      CheckResult.Fail fail = (CheckResult.Fail) result;
+      assertThat(fail.message()).contains("new keystore").contains("no .jrsks under");
+      assertThat(fail.remediation())
+          .contains(Path.of("WEB-INF", "classes", "keystore.init.properties").toString());
     }
   }
 
@@ -887,6 +896,42 @@ class UpgradeStepIdempotencyTest {
           .contains("never reported back")
           .contains(VendorSteps.ATTEMPT_MARKER);
       assertThat(UpgradeFixture.read(f.vendorLog).strip().lines()).hasSize(1);
+    }
+  }
+
+  /**
+   * GA review #69: a script that never started leaves neither the attempt marker, which would make
+   * a resume refuse, nor the snapshot set's launch record, which would make a database rollback
+   * rebuild a database nothing touched.
+   */
+  @Test
+  void should_remove_both_launch_records_when_the_vendor_script_never_starts() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Plan plan = f.ops().planUpgrade(newdb(f));
+      Context ctx = start(f, plan, "r-vu-ns");
+      for (Step s : plan.steps()) {
+        if (s.id().equals("run-vendor-upgrade")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+      Path buildomatic = f.packageDir.resolve("buildomatic");
+      try (var files = Files.list(buildomatic)) {
+        for (Path p : files.toList()) {
+          String name = p.getFileName().toString();
+          if (name.startsWith("js-upgrade-") || name.startsWith("js-ant")) {
+            Files.delete(p);
+          }
+        }
+      }
+      Step step = Idempotency.step(plan, "run-vendor-upgrade");
+
+      StepResult result = step.execute(ctx, f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Failed.class);
+      assertThat(f.vendorLogText()).doesNotContain("upgrade");
+      assertThat(f.fake.home.runDir("r-vu-ns").resolve(VendorSteps.ATTEMPT_MARKER)).doesNotExist();
+      assertThat(SnapshotSet.of(f.fake.home, "r-vu-ns", f.os).vendorStarted()).doesNotExist();
     }
   }
 

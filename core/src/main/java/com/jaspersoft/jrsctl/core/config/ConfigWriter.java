@@ -137,6 +137,7 @@ public final class ConfigWriter {
     ObjectNode vendor = root.putObject("vendor");
     path(c.vendor().javaHome(), vendor, "javaHome");
     path(c.vendor().sourceJavaHome(), vendor, "sourceJavaHome");
+    c.vendor().timeoutMinutes().ifPresent(v -> vendor.put("timeoutMinutes", v.intValue()));
 
     ObjectNode network = root.putObject("network");
     network.put("mode", c.network().mode().yamlValue());

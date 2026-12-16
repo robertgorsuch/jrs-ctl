@@ -217,7 +217,7 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
                     s.platform().processes(),
                     s.platform().files(),
                     s.redactor(),
-                    VendorTools.DEFAULT_TIMEOUT,
+                    s.config().vendor().toolTimeout(),
                     s.config().envSecretNames()),
             DefaultHotfixOperations::new,
             new DefaultJdbcConnector(),

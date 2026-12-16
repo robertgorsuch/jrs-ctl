@@ -18,6 +18,21 @@
 ## Draft 1.2 amendment — 2026-12-16 (the schema marker records its server; GA review #89)
 
 - §10.5: `schema.created` also holds the SHA-256 of the admin URL the schema was created through; a compensation whose configured admin URL hashes differently, or whose marker has no hash, refuses (exit 4) instead of dropping a schema of the same name on another server.
+## Draft 1.2 amendment — 2026-12-16 (the bundled database service must belong to this installation; GA review #70)
+
+- §12 `database-service` and the shared start/stop steps: a service is the bundled PostgreSQL only when its name mentions jasper and postgres **and** its binary (`sc qc` `BINARY_PATH_NAME`, systemd `ExecStart` path) lies under `server.installDir`, else the parent of `server.tomcatDir`; with neither set there is no companion. A leftover or foreign service no longer blocks every stop and start.
+
+## Draft 1.2 amendment — 2026-12-16 (a vendor script that cannot start is NotStarted; GA review #69)
+
+- §11: when the OS refuses to start a vendor script (not executable, missing interpreter), the run reports `NotStarted` with the OS's reason instead of an unhandled exception; `run-vendor-upgrade` then removes its attempt marker and, when this attempt wrote it, the snapshot set's `vendor-upgrade.started` record, so neither a resume nor a database rollback treats the database as touched.
+
+## Draft 1.2 amendment — 2026-12-16 (stage-keystore-init follows the server's keystore; GA review #68)
+
+- §9 step 8a: `StageKeystoreInit` writes `ks`/`ksp` from the keystore the server itself uses (`KeystoreInfo`, the server's `WEB-INF/classes/keystore.init.properties` first) and no longer copies the installed buildomatic's file verbatim, which could name another keystore; the precheck's remediation names the server's file.
+
+## Draft 1.2 amendment — 2026-12-16 (vendor.timeoutMinutes; GA review #66)
+
+- §5.1: `vendor.timeoutMinutes` bounds one vendor-tool run (js-export, js-import, js-ant, the upgrade scripts); absent means 120 minutes as before, 0 means no limit. A large repository's export or a samedb migration no longer has to finish within a fixed two hours.
 
 ## Draft 1.2 amendment — 2026-12-16 (Jackson datatype modules in the approved list; GA review #292)
 

@@ -858,6 +858,23 @@ class VendorToolsTest {
     assertThat(runner.requests()).isEmpty();
   }
 
+  /** GA review #69: the OS's refusal to start the script is a NotStarted with its reason. */
+  @Test
+  void should_report_not_started_with_the_os_reason_when_the_script_cannot_be_launched() {
+    runner.answer(
+        (request, onLine) -> {
+          throw new java.io.UncheckedIOException(
+              "cannot start " + request.command().get(0),
+              new java.io.IOException("error=13, Permission denied"));
+        });
+
+    VendorRun run =
+        tools().ant(buildomatic, "deploy-webapp-ce", List.of(), Optional.of(javaHome), sink, scope);
+
+    assertThat(run).isInstanceOf(VendorRun.NotStarted.class);
+    assertThat(((VendorRun.NotStarted) run).reason()).contains("Permission denied");
+  }
+
   @Test
   void should_not_start_when_script_missing() {
     Buildomatic incomplete =

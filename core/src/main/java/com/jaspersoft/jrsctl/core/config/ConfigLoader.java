@@ -511,7 +511,8 @@ public final class ConfigLoader {
             text(database, "driverDir").map(v -> path("database.driverDir", v, env))),
         new Config.Vendor(
             text(vendor, "javaHome").map(v -> path("vendor.javaHome", v, env)),
-            text(vendor, "sourceJavaHome").map(v -> path("vendor.sourceJavaHome", v, env))),
+            text(vendor, "sourceJavaHome").map(v -> path("vendor.sourceJavaHome", v, env)),
+            integer(vendor, "timeoutMinutes")),
         new Config.Network(
             text(network, "mode")
                 .map(v -> yamlEnum("network.mode", Config.NetworkMode.class, v))

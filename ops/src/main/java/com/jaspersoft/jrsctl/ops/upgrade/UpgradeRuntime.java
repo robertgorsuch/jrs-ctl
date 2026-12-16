@@ -86,7 +86,7 @@ record UpgradeRuntime(
 
   @Override
   public Optional<ServiceController> databaseController() {
-    return CompanionDatabase.controller(services.platform(), config().toServiceConfig());
+    return CompanionDatabase.controller(services.platform(), config());
   }
 
   @Override

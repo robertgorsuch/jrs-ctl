@@ -364,17 +364,38 @@ public record Config(
    * The {@code vendor:} block: the JDKs buildomatic runs with, never jrsctl's own runtime. {@code
    * javaHome} runs the current or target version's tools; {@code sourceJavaHome}, when set, runs
    * the tools of the version an upgrade starts from (its point-B export and a database rollback),
-   * since 8.x and 10.x support no Java in common (ADR-0065, issue #338).
+   * since 8.x and 10.x support no Java in common (ADR-0065, issue #338). {@code timeoutMinutes}
+   * bounds one vendor-tool run: absent means {@link #DEFAULT_TIMEOUT}, 0 means no limit, and a
+   * negative value is refused by the loader (GA review #66).
    */
-  public record Vendor(Optional<Path> javaHome, Optional<Path> sourceJavaHome) {
+  public record Vendor(
+      Optional<Path> javaHome, Optional<Path> sourceJavaHome, Optional<Integer> timeoutMinutes) {
+
+    /** One vendor-tool run's wall-clock limit when {@code vendor.timeoutMinutes} is not set. */
+    public static final java.time.Duration DEFAULT_TIMEOUT = java.time.Duration.ofHours(2);
 
     public Vendor {
       Objects.requireNonNull(javaHome, "javaHome");
       Objects.requireNonNull(sourceJavaHome, "sourceJavaHome");
+      Objects.requireNonNull(timeoutMinutes, "timeoutMinutes");
+    }
+
+    public Vendor(Optional<Path> javaHome, Optional<Path> sourceJavaHome) {
+      this(javaHome, sourceJavaHome, Optional.empty());
     }
 
     public Vendor(Optional<Path> javaHome) {
       this(javaHome, Optional.empty());
+    }
+
+    /**
+     * The limit for one vendor-tool run, as the process runner takes it: {@link Duration#ZERO}
+     * means wait without limit.
+     */
+    public java.time.Duration toolTimeout() {
+      return timeoutMinutes
+          .map(m -> m == 0 ? java.time.Duration.ZERO : java.time.Duration.ofMinutes(m))
+          .orElse(DEFAULT_TIMEOUT);
     }
 
     public static Vendor empty() {

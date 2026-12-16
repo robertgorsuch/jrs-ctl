@@ -47,8 +47,7 @@ public final class ContextServiceRuntime implements ServiceRuntime {
 
   @Override
   public Optional<ServiceController> databaseController() {
-    return CompanionDatabase.controller(
-        ctx.platform(), ctx.service(Config.class).toServiceConfig());
+    return CompanionDatabase.controller(ctx.platform(), ctx.service(Config.class));
   }
 
   @Override

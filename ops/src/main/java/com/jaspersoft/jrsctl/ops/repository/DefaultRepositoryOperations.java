@@ -88,7 +88,7 @@ public final class DefaultRepositoryOperations implements RepositoryOperations {
                     s.platform().processes(),
                     s.platform().files(),
                     s.redactor(),
-                    VendorTools.DEFAULT_TIMEOUT,
+                    s.config().vendor().toolTimeout(),
                     s.config().envSecretNames()),
             new DefaultJdbcConnector()));
   }

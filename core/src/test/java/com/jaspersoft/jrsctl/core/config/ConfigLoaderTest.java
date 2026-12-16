@@ -556,6 +556,41 @@ class ConfigLoaderTest {
         .hasMessageContaining("service.stopTimeoutSeconds");
   }
 
+  /** GA review #66: the vendor-tool limit is configurable, 0 meaning none, 2 h when absent. */
+  @Test
+  void should_bound_vendor_runs_by_timeout_minutes_with_zero_meaning_no_limit() throws IOException {
+    write(
+        """
+        vendor:
+          timeoutMinutes: 90
+        """);
+    assertThat(loader.load(new JrsctlHome(tmp), Map.of(), Map.of()).vendor().toolTimeout())
+        .isEqualTo(Duration.ofMinutes(90));
+
+    write(
+        """
+        vendor:
+          timeoutMinutes: 0
+        """);
+    assertThat(loader.load(new JrsctlHome(tmp), Map.of(), Map.of()).vendor().toolTimeout())
+        .isEqualTo(Duration.ZERO);
+
+    assertThat(Config.defaults().vendor().toolTimeout()).isEqualTo(Duration.ofHours(2));
+  }
+
+  @Test
+  void should_report_a_violation_when_vendor_timeout_minutes_is_negative() throws IOException {
+    write(
+        """
+        vendor:
+          timeoutMinutes: -1
+        """);
+
+    assertThatThrownBy(() -> loader.load(new JrsctlHome(tmp), Map.of(), Map.of()))
+        .isInstanceOf(ConfigException.class)
+        .hasMessageContaining("timeoutMinutes");
+  }
+
   @Test
   void should_report_a_violation_when_force_stop_after_seconds_is_zero() throws IOException {
     write(

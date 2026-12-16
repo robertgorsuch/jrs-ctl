@@ -60,6 +60,9 @@ final class ConfigKeys {
               "vendor.sourceJavaHome",
               "JDK for the tools of the version an upgrade starts from, when it differs (8.x to 10)"),
           Map.entry(
+              "vendor.timeoutMinutes",
+              "Minutes one vendor-tool run may take before it is stopped (default 120, 0 = none)"),
+          Map.entry(
               "network.mode", "isolated: only server.baseUrl is contacted; public: proxy allowed"),
           Map.entry("network.proxy.host", "HTTP proxy host (network.mode public)"),
           Map.entry("network.proxy.port", "HTTP proxy port"),
