@@ -3,6 +3,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (hotfix rollback refuses changed files and a missing database.type; GA review #85, #86)
 
 - §8.4: `hotfix rollback` planning refuses (exit 2) when an owned file no longer holds the hash the newest hotfix of the chain left there, and when the hotfix has SQL rollback scripts but `database.type` is not set. Before, the first silently undid later changes and the second skipped the SQL rollback and reported success.
+## Draft 1.2 amendment — 2026-12-16 (the customization registry follows --tomcat-dir; GA review #87)
+
+- §10.2 step 15: after `PointConfigAtTarget`, a run with `--tomcat-dir` re-keys the customization registry from the old Tomcat to the new one (`move-customization-registry`), and `upgrade rollback` moves it back. A row's snapshot is found through its stored reference, not a hash of its current path.
+
 ## Draft 1.2 amendment — 2026-12-16 (repository load re-checks its inputs on resume; GA review #88)
 
 - §10.5: `render-config` pins the SHA-256 of `default_master.properties` in the run directory; every vendor step's precheck compares the file with the pin (or, before it, with the plan's reading), and `import-export`'s precheck hashes the export again. A resume after either changed refuses instead of running the vendor targets against the new inputs.

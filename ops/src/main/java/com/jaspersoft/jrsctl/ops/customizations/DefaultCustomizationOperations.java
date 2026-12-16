@@ -421,7 +421,7 @@ public final class DefaultCustomizationOperations implements CustomizationOperat
       return false;
     }
     store.unregisterCustomization(existing.get().path());
-    String runId = runIdFor(file);
+    String runId = snapshotRunId(existing.get());
     try {
       Trees.deleteRecursively(services.home().snapshots().resolve(runId));
     } catch (IOException e) {
@@ -457,7 +457,7 @@ public final class DefaultCustomizationOperations implements CustomizationOperat
     try {
       Snapshot snapshot =
           snapshots
-              .find(runIdFor(file), STEP)
+              .find(snapshotRunId(c), STEP)
               .orElseThrow(
                   () ->
                       new CustomizationException(
@@ -519,6 +519,17 @@ public final class DefaultCustomizationOperations implements CustomizationOperat
       }
     }
     return false;
+  }
+
+  /**
+   * Where the registered content of {@code c} is kept: the run id of its stored snapshot reference,
+   * or, for a row without one, the id derived from its path. A row moved to another Tomcat by an
+   * upgrade with {@code --tomcat-dir} keeps the snapshot it was registered with (GA review #87).
+   */
+  public static String snapshotRunId(Customization c) {
+    return c.snapshotRef()
+        .map(r -> r.contains("/") ? r.substring(0, r.indexOf('/')) : r)
+        .orElseGet(() -> runIdFor(c.path()));
   }
 
   /** {@code cust-<16 hex chars>} derived from the normalised path (case-folded on Windows). */

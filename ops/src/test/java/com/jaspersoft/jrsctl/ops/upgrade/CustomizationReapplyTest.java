@@ -225,6 +225,60 @@ class CustomizationReapplyTest {
     }
   }
 
+  /**
+   * GA review #87: after a run into a new Tomcat the registry names the files there, keeps the
+   * snapshot it was registered with, and the compensation puts the rows back.
+   */
+  @Test
+  void should_move_the_registry_into_the_new_tomcat_and_back_when_tomcat_dir_is_given()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      Path registered = registerCustomized(f).toAbsolutePath().normalize();
+      Path upgraded = newTomcatCopy(f).toAbsolutePath().normalize();
+      Step move =
+          UpgradeFixture.step(
+              f.ops().planUpgrade(UpgradePlanTest.withNewTomcat(f)),
+              CustomizationRegistrySteps.MOVE_TO_TARGET);
+      Context ctx = f.ctx("r-cust-move-1");
+
+      assertThat(move.execute(ctx, f.events::add)).isInstanceOf(StepResult.Ok.class);
+      assertThat(move.execute(ctx, f.events::add))
+          .as("idempotent")
+          .isInstanceOf(StepResult.Ok.class);
+      assertThat(f.store().customizations())
+          .singleElement()
+          .satisfies(
+              c -> {
+                assertThat(c.path().toAbsolutePath().normalize()).isEqualTo(upgraded);
+                assertThat(
+                        f.snapshots()
+                            .find(
+                                DefaultCustomizationOperations.snapshotRunId(c),
+                                DefaultCustomizationOperations.STEP))
+                    .as("the moved row still finds the content it was registered with")
+                    .isPresent();
+              });
+
+      assertThat(move.compensate(ctx, f.events::add)).isInstanceOf(StepResult.Ok.class);
+      assertThat(f.store().customizations())
+          .singleElement()
+          .extracting(c -> c.path().toAbsolutePath().normalize())
+          .isEqualTo(registered);
+    }
+  }
+
+  @Test
+  void should_plan_no_registry_move_without_tomcat_dir() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      registerCustomized(f);
+      assertThat(
+              UpgradeFixture.ids(
+                  f.ops()
+                      .planUpgrade(UpgradeOptions.newdb(UpgradeFixture.NEW_VERSION, f.packageDir))))
+          .doesNotContain(CustomizationRegistrySteps.MOVE_TO_TARGET);
+    }
+  }
+
   @Test
   void should_report_conflict_on_the_new_tomcat_copy_when_the_vendor_changed_it() throws Exception {
     try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
