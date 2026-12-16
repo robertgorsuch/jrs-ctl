@@ -64,4 +64,19 @@ class PasswordCountsTest {
     assertThat(PasswordCounts.parse(List.of("BUILD SUCCESSFUL"))).isEmpty();
     assertThat(PasswordCounts.parse(List.of("Total users: 6", "Modern passwords: 5"))).isEmpty();
   }
+
+  /** The schema and the guide promise a boolean `complete` next to the three counts. */
+  @Test
+  void should_serialise_complete_next_to_the_counts() throws Exception {
+    var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    assertThat(mapper.readTree(mapper.writeValueAsString(new PasswordCounts(6, 5, 1))).toString())
+        .isEqualTo("{\"total\":6,\"modern\":5,\"legacy\":1,\"complete\":true}");
+    assertThat(
+            mapper
+                .readTree(mapper.writeValueAsString(new PasswordCounts(6, 0, 6)))
+                .get("complete")
+                .asBoolean())
+        .isFalse();
+  }
 }

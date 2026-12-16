@@ -1,5 +1,6 @@
 package com.jaspersoft.jrsctl.ops.passwords;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -57,7 +58,12 @@ public record PasswordCounts(int total, int modern, int legacy) {
     return found;
   }
 
-  /** The guide's rule: the legacy count is at most one (anonymousUser) and the rest are modern. */
+  /**
+   * The guide's rule: the legacy count is at most one (anonymousUser) and the rest are modern.
+   * Annotated because a record's extra accessor is not a bean property, and {@code passwords status
+   * --json} promises this field (spec §10.6, the schema).
+   */
+  @JsonProperty("complete")
   public boolean complete() {
     return legacy <= 1 && modern >= total - 1;
   }

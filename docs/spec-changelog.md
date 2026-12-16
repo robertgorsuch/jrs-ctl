@@ -1,5 +1,11 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-15 (spec brought in line with the code; GA review #92, #300, #431)
+
+- §12.3: `selfcheck` checks the runtime version, the bundled version and config-schema resources, the platform and the native-library directory. It does not hash the image's jars against a manifest, check the key ring or open `state.db`; the earlier text promised that and the 3.0.0 build never did it.
+- §10.7: `repository load` has no `--pause-jobs`; only `import --pause-jobs` pauses jobs itself (ADR-0050).
+- §20: judged for 3.0.0 by ADR-0070, accepted 2026-12-15, with waivers; the spec stays Draft 1.2.
+
 ## Draft 1.2 amendment — 2026-12-14 (release and hotfix signing keys are separate; ADR-0073, GA review #414)
 
 - §11.1: two bundled keys. `jaspersoft-hotfix` is the only built-in signer of hotfix bundles and can be revoked per installation (`keys remove jaspersoft-hotfix --revoke`). `jaspersoft-publisher` signs release archives only and is not in the trusted key ring. Customer keys may not use either name.

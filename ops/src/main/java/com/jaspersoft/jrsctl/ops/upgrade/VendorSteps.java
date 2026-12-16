@@ -691,9 +691,9 @@ final class VendorSteps {
     /*
      * Not irreversible: the vendor script cannot be undone in place, but spec §10.1 defines its
      * undo as the restore of rollback point B, and that is exactly what compensate() performs.
-     * The repository database change stays in both modes (samedb migrates it, newdb drops and
-     * recreates it; ADR-0012); the plan summary says so in plain text and the run does not start
-     * without --db-backup-confirmed.
+     * The repository database changes in both modes (samedb migrates it, newdb drops and recreates
+     * it; ADR-0012). A samedb run does not start without --db-backup-confirmed; a newdb run's own
+     * full export is the backup its rollback --restore-database rebuilds from (ADR-0029).
      */
     @Override
     public boolean irreversible() {

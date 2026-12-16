@@ -114,6 +114,26 @@ class KeysCommandTest {
     assertThat(listAfter.out()).doesNotContain("partner");
   }
 
+  /** keys add used to replace an existing key without a word; keys generate always refused. */
+  @Test
+  void should_refuse_to_replace_a_trusted_key_when_the_name_is_taken() throws Exception {
+    KeyPair first = Ed25519.generate();
+    KeyPair second = Ed25519.generate();
+    Path one = tmp.resolve("one.pub");
+    Path two = tmp.resolve("two.pub");
+    Files.writeString(one, Ed25519.encodePublic(first.getPublic()) + "\n");
+    Files.writeString(two, Ed25519.encodePublic(second.getPublic()) + "\n");
+    InitCommandTest.run("keys", "add", "partner", one.toString(), "--home", home.toString());
+
+    InitCommandTest.Run again =
+        InitCommandTest.run("keys", "add", "partner", two.toString(), "--home", home.toString());
+
+    assertThat(again.code()).isEqualTo(ExitCodes.PRECHECK_FAILED);
+    assertThat(again.err()).contains("already exists").contains("keys remove partner");
+    assertThat(new KeyRing(new JrsctlHome(home)).find("partner").orElseThrow().key())
+        .isEqualTo(first.getPublic());
+  }
+
   @Test
   void should_exit_2_when_public_key_file_is_not_a_key() throws Exception {
     Path bad = tmp.resolve("bad.pub");
