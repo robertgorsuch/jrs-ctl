@@ -185,7 +185,7 @@ class StepIdempotencyTest {
   void should_start_one_task_when_start_export_and_start_import_execute_twice() throws IOException {
     Context ctx = ctx();
     Step startExport = new StartExport(exportRequest());
-    Step startImport = new StartImport(importRequest(Optional.empty()));
+    Step startImport = new StartImport(importRequest(Optional.empty()), fx.polling);
 
     executeOk(startExport, ctx);
     executeOk(startExport, ctx);

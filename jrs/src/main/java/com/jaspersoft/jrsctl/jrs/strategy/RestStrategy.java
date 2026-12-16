@@ -64,7 +64,7 @@ public final class RestStrategy implements ExportImportStrategy {
     }
     List<Step> steps = new ArrayList<>();
     steps.add(new CheckKeystoreFingerprint(IMPORT_PHASE, request));
-    steps.add(new StartImport(request));
+    steps.add(new StartImport(request, polling));
     steps.add(new PollImport(polling));
     steps.add(new VerifyImport());
     return List.copyOf(steps);
