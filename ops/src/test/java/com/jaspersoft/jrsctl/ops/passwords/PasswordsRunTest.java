@@ -110,6 +110,26 @@ class PasswordsRunTest {
     }
   }
 
+  /**
+   * GA review group 118: a dry run that fails (database unreachable, wrong password) changed
+   * nothing, so the run is a refusal (exit 2), not a failure reported as rolled back (exit 3).
+   */
+  @Test
+  void should_refuse_with_nothing_changed_when_the_dry_run_fails() throws Exception {
+    try (PasswordFixture f = PasswordFixture.create(tmp)) {
+      f.failTarget("migrate-passwords-dry-run");
+
+      RunOutcome outcome = f.run(f.ops().planMigrate(f.options()), "r-pw");
+
+      assertThat(outcome).isInstanceOf(RunOutcome.PrecheckFailed.class);
+      assertThat(((RunOutcome.PrecheckFailed) outcome).stepId()).isEqualTo(PasswordSteps.DRY_RUN);
+      assertThat(((RunOutcome.PrecheckFailed) outcome).message())
+          .contains("migrate-passwords-dry-run");
+      assertThat(f.vendorLogText()).doesNotContain("js-ant migrate-passwords\n");
+      assertThat(f.migrated()).isFalse();
+    }
+  }
+
   @Test
   void should_refuse_before_anything_when_the_storage_settings_file_is_missing() throws Exception {
     try (PasswordFixture f = PasswordFixture.createWithStrategy(tmp, null)) {
