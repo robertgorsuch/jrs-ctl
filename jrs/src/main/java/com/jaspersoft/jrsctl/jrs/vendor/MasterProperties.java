@@ -4,14 +4,22 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.DosFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -91,7 +99,93 @@ public final class MasterProperties {
     }
     Optional<Path> original = Files.isRegularFile(backup) ? Optional.of(backup) : Optional.empty();
     Path tmp = buildomaticDir.resolve(Buildomatic.MASTER_PROPERTIES + ".jrsctl-tmp");
-    try (OutputStream out = Files.newOutputStream(tmp)) {
+    // GHSA-vgrp group 67: the file about to hold passwords is created with the access rules of the
+    // one it replaces (copied with its attributes, then overwritten in place), or owner-only when
+    // there is none, and it is removed if anything below fails
+    Files.deleteIfExists(tmp);
+    try {
+      createLike(Files.isRegularFile(file) ? Optional.of(file) : original, tmp);
+      Optional<Runnable> relock = unlockForOwner(tmp);
+      writeStaged(tmp, original, overrides, secrets);
+      relock.ifPresent(Runnable::run);
+      try {
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch (AtomicMoveNotSupportedException e) {
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+      }
+    } catch (IOException | RuntimeException e) {
+      try {
+        Files.deleteIfExists(tmp);
+      } catch (IOException cleanup) {
+        e.addSuppressed(cleanup);
+      }
+      throw e;
+    }
+    return new Staged(file, original, overrides);
+  }
+
+  /**
+   * An empty {@code tmp} carrying {@code like}'s mode, owner and ACL as far as this account may set
+   * them; without {@code like}, readable and writable by its owner only where the file system has
+   * POSIX modes (on Windows it takes the folder's inherited rules, as the vendor's own file does).
+   */
+  private static void createLike(Optional<Path> like, Path tmp) throws IOException {
+    if (like.isPresent()) {
+      Files.copy(like.get(), tmp, StandardCopyOption.COPY_ATTRIBUTES);
+      return;
+    }
+    if (tmp.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+      Files.createFile(
+          tmp, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+    } else {
+      Files.createFile(tmp);
+    }
+  }
+
+  /**
+   * A copied read-only file (mode without owner write, or the DOS read-only attribute) cannot be
+   * overwritten in place; owner write is granted for the write and the returned action takes it
+   * away again, so the published file keeps exactly the original's rules.
+   */
+  private static Optional<Runnable> unlockForOwner(Path tmp) throws IOException {
+    if (Files.isWritable(tmp)) {
+      return Optional.empty();
+    }
+    PosixFileAttributeView posix = Files.getFileAttributeView(tmp, PosixFileAttributeView.class);
+    if (posix != null) {
+      Set<PosixFilePermission> before = posix.readAttributes().permissions();
+      Set<PosixFilePermission> writable = EnumSet.noneOf(PosixFilePermission.class);
+      writable.addAll(before);
+      writable.add(PosixFilePermission.OWNER_WRITE);
+      posix.setPermissions(writable);
+      return Optional.of(() -> setQuietly(() -> posix.setPermissions(before)));
+    }
+    DosFileAttributeView dos = Files.getFileAttributeView(tmp, DosFileAttributeView.class);
+    if (dos != null && dos.readAttributes().isReadOnly()) {
+      dos.setReadOnly(false);
+      return Optional.of(() -> setQuietly(() -> dos.setReadOnly(true)));
+    }
+    return Optional.empty();
+  }
+
+  private interface IoAction {
+    void run() throws IOException;
+  }
+
+  private static void setQuietly(IoAction action) {
+    try {
+      action.run();
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
+  }
+
+  private static void writeStaged(
+      Path tmp, Optional<Path> original, Map<String, String> overrides, Map<String, char[]> secrets)
+      throws IOException {
+    try (OutputStream out =
+        Files.newOutputStream(
+            tmp, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
       if (original.isPresent()) {
         try (InputStream in = Files.newInputStream(original.get())) {
           in.transferTo(out);
@@ -109,8 +203,6 @@ public final class MasterProperties {
         out.write(newline);
       }
     }
-    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
-    return new Staged(file, original, overrides);
   }
 
   /**
