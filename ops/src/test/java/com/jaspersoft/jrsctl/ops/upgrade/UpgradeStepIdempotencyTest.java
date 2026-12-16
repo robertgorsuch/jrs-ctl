@@ -459,6 +459,36 @@ class UpgradeStepIdempotencyTest {
     }
   }
 
+  /**
+   * GA review #78: the events import runs after the vendor script changed the database; its failure
+   * is a warning, not a rollback that would put the old files back over the upgraded database.
+   */
+  @Test
+  void should_warn_and_keep_the_upgrade_when_import_events_fails() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Plan plan = f.ops().planUpgrade(newdb(f).withIncludeEvents(true));
+      Context ctx = start(f, plan, "r-ev-fail");
+      for (Step s : plan.steps()) {
+        if (s.id().equals("import-events")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+      Path buildomatic = f.packageDir.resolve("buildomatic");
+      // overwritten in place, so the shell script keeps its executable bit
+      Files.writeString(
+          buildomatic.resolve("js-import.bat"), "@echo off\r\necho BUILD FAILED\r\nexit /b 1\r\n");
+      Files.writeString(
+          buildomatic.resolve("js-import.sh"), "#!/bin/sh\necho BUILD FAILED\nexit 1\n");
+
+      StepResult result = Idempotency.step(plan, "import-events").execute(ctx, f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Ok.class);
+      assertThat(f.logs())
+          .anyMatch(m -> m.contains("import-events did not complete") && m.contains("kept"));
+    }
+  }
+
   /** Issue #106: the events import runs the target's js-import once per run. */
   @Test
   void should_import_once_when_import_events_executes_twice() throws Exception {

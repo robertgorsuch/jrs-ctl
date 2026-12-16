@@ -121,11 +121,11 @@ final class PasswordSteps {
       Buildomatic b = in.target().buildomatic().orElseThrow();
       Optional<StepResult> dryRun = run(ctx, out, b, DRY_RUN_TARGET);
       if (dryRun.isPresent()) {
-        return dryRun.get();
+        return Failures.bestEffort(rt, ctx, out, this, dryRun.get());
       }
       Optional<StepResult> migration = run(ctx, out, b, MIGRATE_TARGET);
       if (migration.isPresent()) {
-        return migration.get();
+        return Failures.bestEffort(rt, ctx, out, this, migration.get());
       }
       try {
         Files.createDirectories(marker(ctx).getParent());

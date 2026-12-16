@@ -142,6 +142,10 @@ final class EventSteps {
                   rt.config().vendor().javaHome(),
                   out,
                   Logs.scope(ctx, this));
+      return Failures.bestEffort(rt, ctx, out, this, result(ctx, out, run));
+    }
+
+    private StepResult result(Context ctx, EventSink out, VendorRun run) {
       return switch (run) {
         case VendorRun.Completed c -> {
           if (c.processed() && c.reported() == VendorRun.Reported.SUCCEEDED) {
