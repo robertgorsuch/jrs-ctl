@@ -193,15 +193,33 @@ public final class LoadFixture implements AutoCloseable {
     return new DefaultRepositoryOperations(runtime());
   }
 
+  /** Thrown, as an Error nothing catches, when a vendor command matches {@link #crashOn}. */
+  public static final class SimulatedCrash extends Error {
+    public SimulatedCrash(String message) {
+      super(message);
+    }
+  }
+
+  /**
+   * A vendor command line that kills the "process": the run's journal is left exactly as a power
+   * cut would leave it, with the step RUNNING and no terminal state.
+   */
+  public java.util.function.Predicate<List<String>> crashOn = command -> false;
+
+  private com.jaspersoft.jrsctl.core.platform.ProcessRunner crashing() {
+    DefaultProcessRunner real = new DefaultProcessRunner();
+    return (request, onLine) -> {
+      if (crashOn.test(request.command())) {
+        throw new SimulatedCrash(String.join(" ", request.command()));
+      }
+      return real.run(request, onLine);
+    };
+  }
+
   public LoadRuntime runtime() {
     return new LoadRuntime(
         services,
-        s ->
-            new VendorTools(
-                new DefaultProcessRunner(),
-                s.platform().files(),
-                s.redactor(),
-                Duration.ofMinutes(2)),
+        s -> new VendorTools(crashing(), s.platform().files(), s.redactor(), Duration.ofMinutes(2)),
         jdbc);
   }
 
