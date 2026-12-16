@@ -757,6 +757,9 @@ final class VendorSteps {
       if (Files.isRegularFile(attemptMarker(ctx))) {
         return interrupted(ctx);
       }
+      // GA review #69: the record an earlier, real launch left must survive; only one this attempt
+      // writes is taken back when the script turns out never to have started
+      boolean firstLaunch = !Files.exists(in.snapshots(ctx).vendorStarted());
       try {
         recordAttempt(ctx);
       } catch (IOException e) {
@@ -805,7 +808,7 @@ final class VendorSteps {
                 "check for a hung buildomatic process; the run is rolled back to point B",
                 List.of(in.webappDir()),
                 List.of(in.snapshots(ctx).dir()));
-        case VendorRun.NotStarted n -> notStarted(ctx, out, n);
+        case VendorRun.NotStarted n -> notStarted(ctx, out, n, firstLaunch);
       };
     }
 
@@ -870,13 +873,23 @@ final class VendorSteps {
           List.of(in.snapshots(ctx).dir()));
     }
 
-    /** The launch itself failed, so nothing ran and the attempt marker must not outlive it. */
-    private StepResult notStarted(Context ctx, EventSink out, VendorRun.NotStarted n) {
-      try {
-        Files.deleteIfExists(attemptMarker(ctx));
-      } catch (IOException e) {
-        Logs.warn(
-            rt, ctx, out, this, "cannot remove " + attemptMarker(ctx) + ": " + e.getMessage());
+    /**
+     * The script never ran: the attempt marker goes, so a resume does not ask whether the database
+     * changed, and so does the snapshot set's launch record when this attempt wrote it, so a
+     * database rollback does not rebuild a database nothing touched.
+     */
+    private StepResult notStarted(
+        Context ctx, EventSink out, VendorRun.NotStarted n, boolean firstLaunch) {
+      List<Path> written = new ArrayList<>(List.of(attemptMarker(ctx)));
+      if (firstLaunch) {
+        written.add(in.snapshots(ctx).vendorStarted());
+      }
+      for (Path file : written) {
+        try {
+          Files.deleteIfExists(file);
+        } catch (IOException e) {
+          Logs.warn(rt, ctx, out, this, "cannot remove " + file + ": " + e.getMessage());
+        }
       }
       return Failures.recoverable(n.reason(), n.remediation());
     }

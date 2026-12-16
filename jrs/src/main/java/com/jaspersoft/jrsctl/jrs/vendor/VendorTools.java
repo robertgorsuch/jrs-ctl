@@ -13,6 +13,7 @@ import com.jaspersoft.jrsctl.jrs.api.BrokenDependencies;
 import com.jaspersoft.jrsctl.jrs.api.ExportRequest;
 import com.jaspersoft.jrsctl.jrs.api.ImportRequest;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -501,41 +502,53 @@ public final class VendorTools {
     List<String> failure = new ArrayList<>(TAIL_LINES);
     EnumSet<VendorRun.Reported> banners = EnumSet.noneOf(VendorRun.Reported.class);
     ProcessingMarkers markers = new ProcessingMarkers();
-    ProcessRunner.Result result =
-        runner.run(
-            new ProcessRunner.Request(
-                command,
-                Optional.of(invocation.buildomatic().dir()),
-                env,
-                timeout,
-                withheldNames(inherited, withheld)),
-            line -> {
-              String text = redactor.redact(line.text());
-              synchronized (tail) {
-                if (tail.size() == TAIL_LINES) {
-                  tail.removeFirst();
+    ProcessRunner.Result result;
+    try {
+      result =
+          runner.run(
+              new ProcessRunner.Request(
+                  command,
+                  Optional.of(invocation.buildomatic().dir()),
+                  env,
+                  timeout,
+                  withheldNames(inherited, withheld)),
+              line -> {
+                String text = redactor.redact(line.text());
+                synchronized (tail) {
+                  if (tail.size() == TAIL_LINES) {
+                    tail.removeFirst();
+                  }
+                  tail.addLast(text);
+                  Optional<VendorRun.Reported> said = banner(text);
+                  said.ifPresent(banners::add);
+                  boolean failedHere = said.filter(VendorRun.Reported.FAILED::equals).isPresent();
+                  if ((failedHere || !failure.isEmpty())
+                      && failure.size() < TAIL_LINES
+                      && !text.isBlank()
+                      && !STACK_FRAME.matcher(text).matches()) {
+                    failure.add(text);
+                  }
+                  markers.accept(text);
                 }
-                tail.addLast(text);
-                Optional<VendorRun.Reported> said = banner(text);
-                said.ifPresent(banners::add);
-                boolean failedHere = said.filter(VendorRun.Reported.FAILED::equals).isPresent();
-                if ((failedHere || !failure.isEmpty())
-                    && failure.size() < TAIL_LINES
-                    && !text.isBlank()
-                    && !STACK_FRAME.matcher(text).matches()) {
-                  failure.add(text);
-                }
-                markers.accept(text);
-              }
-              Event.Log.Level level =
-                  switch (line.stream()) {
-                    case STDOUT -> Event.Log.Level.INFO;
-                    case STDERR -> Event.Log.Level.WARN;
-                  };
-              log(sink, scope, level, text);
-              record(scope, invocation.script(), line.stream(), text);
-            },
-            scope.cancelled());
+                Event.Log.Level level =
+                    switch (line.stream()) {
+                      case STDOUT -> Event.Log.Level.INFO;
+                      case STDERR -> Event.Log.Level.WARN;
+                    };
+                log(sink, scope, level, text);
+                record(scope, invocation.script(), line.stream(), text);
+              },
+              scope.cancelled());
+    } catch (UncheckedIOException e) {
+      // GA review #69: the OS refused to start the script (not executable, a missing interpreter,
+      // a locked file); nothing ran, so this is NotStarted with the OS's own reason, not a crash
+      Throwable cause = e.getCause() == null ? e : e.getCause();
+      log(sink, scope, Event.Log.Level.ERROR, "cannot start " + command.get(0) + ": " + cause);
+      return new VendorRun.NotStarted(
+          "cannot start " + command.get(0) + ": " + cause.getMessage(),
+          "check that the script exists, is executable by this account and that its interpreter"
+              + " is installed, then run again");
+    }
     if (result.cancelled() || scope.cancelled().getAsBoolean()) {
       // GA review #398: the process tree was killed for the cancellation, or the console's Ctrl-C
       // reached the script first and it died with 130; either way this is a cancel, not a tool

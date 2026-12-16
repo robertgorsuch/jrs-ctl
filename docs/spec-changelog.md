@@ -18,6 +18,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (the schema marker records its server; GA review #89)
 
 - §10.5: `schema.created` also holds the SHA-256 of the admin URL the schema was created through; a compensation whose configured admin URL hashes differently, or whose marker has no hash, refuses (exit 4) instead of dropping a schema of the same name on another server.
+## Draft 1.2 amendment — 2026-12-16 (a vendor script that cannot start is NotStarted; GA review #69)
+
+- §11: when the OS refuses to start a vendor script (not executable, missing interpreter), the run reports `NotStarted` with the OS's reason instead of an unhandled exception; `run-vendor-upgrade` then removes its attempt marker and, when this attempt wrote it, the snapshot set's `vendor-upgrade.started` record, so neither a resume nor a database rollback treats the database as touched.
+
 ## Draft 1.2 amendment — 2026-12-16 (stage-keystore-init follows the server's keystore; GA review #68)
 
 - §9 step 8a: `StageKeystoreInit` writes `ks`/`ksp` from the keystore the server itself uses (`KeystoreInfo`, the server's `WEB-INF/classes/keystore.init.properties` first) and no longer copies the installed buildomatic's file verbatim, which could name another keystore; the precheck's remediation names the server's file.

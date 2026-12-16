@@ -899,6 +899,42 @@ class UpgradeStepIdempotencyTest {
     }
   }
 
+  /**
+   * GA review #69: a script that never started leaves neither the attempt marker, which would make
+   * a resume refuse, nor the snapshot set's launch record, which would make a database rollback
+   * rebuild a database nothing touched.
+   */
+  @Test
+  void should_remove_both_launch_records_when_the_vendor_script_never_starts() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Plan plan = f.ops().planUpgrade(newdb(f));
+      Context ctx = start(f, plan, "r-vu-ns");
+      for (Step s : plan.steps()) {
+        if (s.id().equals("run-vendor-upgrade")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+      Path buildomatic = f.packageDir.resolve("buildomatic");
+      try (var files = Files.list(buildomatic)) {
+        for (Path p : files.toList()) {
+          String name = p.getFileName().toString();
+          if (name.startsWith("js-upgrade-") || name.startsWith("js-ant")) {
+            Files.delete(p);
+          }
+        }
+      }
+      Step step = Idempotency.step(plan, "run-vendor-upgrade");
+
+      StepResult result = step.execute(ctx, f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Failed.class);
+      assertThat(f.vendorLogText()).doesNotContain("upgrade");
+      assertThat(f.fake.home.runDir("r-vu-ns").resolve(VendorSteps.ATTEMPT_MARKER)).doesNotExist();
+      assertThat(SnapshotSet.of(f.fake.home, "r-vu-ns", f.os).vendorStarted()).doesNotExist();
+    }
+  }
+
   @Test
   void should_converge_when_run_vendor_upgrade_compensates_twice() throws Exception {
     try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
