@@ -38,6 +38,12 @@ public final class HotfixBundle {
   /** Manifests larger than this are refused; a manifest is a few kilobytes of JSON. */
   static final long MAX_MANIFEST_BYTES = 4L << 20;
 
+  /** The largest {@code SIGNATURE} read; far above the 88 characters of a real one. */
+  static final long MAX_SIGNATURE_BYTES = 4096;
+
+  /** Stands for an oversized {@code SIGNATURE}: not base64, so it never decodes or verifies. */
+  static final String OVERSIZED_SIGNATURE = "!oversized";
+
   /** Ceiling on the unpacked payload of one bundle (item H7); a real hotfix is a few jars. */
   static final long MAX_BUNDLE_BYTES = 2L << 30;
 
@@ -133,10 +139,15 @@ public final class HotfixBundle {
       manifestBytes = in.readNBytes((int) MAX_MANIFEST_BYTES);
     }
     Path signatureFile = root.resolve(SIGNATURE);
+    // GHSA-7g9m group 269: an Ed25519 signature is 88 base64 characters; a larger file is read no
+    // further and counts as a signature that is present but invalid (exit 7), instead of being
+    // read whole into memory
     Optional<String> signature =
-        Files.isRegularFile(signatureFile)
-            ? Optional.of(Files.readString(signatureFile, StandardCharsets.US_ASCII).strip())
-            : Optional.empty();
+        !Files.isRegularFile(signatureFile)
+            ? Optional.empty()
+            : Files.size(signatureFile) > MAX_SIGNATURE_BYTES
+                ? Optional.of(OVERSIZED_SIGNATURE)
+                : Optional.of(Files.readString(signatureFile, StandardCharsets.US_ASCII).strip());
     List<String> files = new ArrayList<>();
     Files.walkFileTree(
         root,
