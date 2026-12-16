@@ -749,7 +749,7 @@ Removed.
 
 ### 13.3 Approved dependencies
 
-Runtime: `picocli`, `jackson-databind`, `jackson-dataformat-yaml`, `slf4j-api`, `logback-classic`, `logstash-logback-encoder`, `sqlite-jdbc`, `networknt json-schema-validator`, `commons-compress`, `semver4j`, `jline-terminal`/`jline-terminal-jni`/`jline-native`/`jline-reader` (ADR-0037, `Prompter.path` only).
+Runtime: `picocli`, `jackson-databind`, `jackson-dataformat-yaml`, `jackson-datatype-jdk8` and `jackson-datatype-jsr310` (the `Optional` and `java.time` modules of the same Jackson release, aligned by the Jackson BOM), `slf4j-api`, `logback-classic`, `logstash-logback-encoder`, `sqlite-jdbc`, `networknt json-schema-validator`, `commons-compress`, `semver4j`, `jline-terminal`/`jline-terminal-jni`/`jline-native`/`jline-reader` (ADR-0037, `Prompter.path` only).
 Test: `junit5`, `assertj`, `wiremock`, `testcontainers`, `jqwik`, `mockito`.
 Not approved without an ADR: `bouncycastle` (JDK provides Ed25519 and AES-GCM), `jna`.
 
