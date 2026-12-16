@@ -460,6 +460,46 @@ class HotfixApplyTest {
   }
 
   /**
+   * GA review #391, #431 (groups 1, 10, 11): Ctrl-C in the middle of the swap must end the run as
+   * cancelled (exit 5) only after every compensation ran with a live token: the files are back, the
+   * service runs again and no hotfix is recorded.
+   */
+  @Test
+  void should_restore_the_files_and_restart_the_service_when_cancelled_mid_swap()
+      throws IOException {
+    try (HotfixFixture f = HotfixFixture.create(tmp)) {
+      Plan plan = f.ops().planApply(f.buildWebInf(), SIGNED);
+      String oldFoo = f.sha(HotfixFixture.FOO);
+      String olderFoo = f.sha(HotfixFixture.FOO_OLDER);
+      String bar = f.sha(HotfixFixture.BAR);
+      com.jaspersoft.jrsctl.core.engine.CancellationToken token =
+          new com.jaspersoft.jrsctl.core.engine.CancellationToken();
+      Path fix = f.target(HotfixFixture.FIX);
+      f.fake.platform.beforeReplace =
+          target -> {
+            if (target.toAbsolutePath().normalize().equals(fix.toAbsolutePath().normalize())) {
+              token.cancel("operator pressed Ctrl-C");
+            }
+          };
+
+      RunOutcome outcome = f.run(plan, "r-cancel-swap", token);
+
+      assertThat(outcome).isEqualTo(new RunOutcome.Cancelled("operator pressed Ctrl-C"));
+      assertThat(f.sha(HotfixFixture.FOO)).as("swapped jar restored").isEqualTo(oldFoo);
+      assertThat(f.sha(HotfixFixture.FOO_OLDER)).as("deleted sibling restored").isEqualTo(olderFoo);
+      assertThat(f.sha(HotfixFixture.BAR)).isEqualTo(bar);
+      assertThat(f.target(HotfixFixture.FIX)).doesNotExist();
+      assertThat(f.ops().list()).isEmpty();
+      assertThat(f.fake.platform.controller.events).containsExactly("stop", "start");
+      assertThat(f.fake.platform.serviceState)
+          .isEqualTo(com.jaspersoft.jrsctl.core.platform.ServiceController.State.RUNNING);
+      assertThat(f.fake.home.stagingDir("r-cancel-swap")).doesNotExist();
+      assertThat(journal(f, "r-cancel-swap"))
+          .containsSubsequence("atomic-swap:ROLLED_BACK", "stop-service:ROLLED_BACK");
+    }
+  }
+
+  /**
    * Review finding 1.19: staging was a read-only step, so the runner never called its compensation
    * and every rolled-back run left its staging tree behind.
    */

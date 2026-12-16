@@ -46,6 +46,7 @@ class VendorImportRunTest {
 
   private final List<Call> calls = new ArrayList<>();
   private int failImports;
+  private boolean cancelDuringImport;
 
   @BeforeEach
   void setUp() throws IOException {
@@ -137,6 +138,12 @@ class VendorImportRunTest {
               command.get(in + 1),
               command.contains("--update"),
               platform.serviceState));
+      if (cancelDuringImport) {
+        // Ctrl-C while js-import runs: the vendor tool run notices the token when the tool returns
+        cancelDuringImport = false;
+        fx.token.cancel("operator pressed Ctrl-C");
+        return Optional.of(new FakePlatform.Response(130, List.of("interrupted")));
+      }
       if (failImports > 0) {
         failImports--;
         return Optional.of(new FakePlatform.Response(2, List.of("BUILD FAILED")));
@@ -225,6 +232,39 @@ class VendorImportRunTest {
         .containsSubsequence(
             "import.stop-service:SUCCEEDED",
             "import.js-import:FAILED",
+            "import.stop-service:ROLLED_BACK",
+            "import.new-content-rollback:ROLLED_BACK",
+            "import.snapshot-rollback:ROLLED_BACK");
+  }
+
+  /**
+   * GA review #391, #398, #431: Ctrl-C while js-import runs ends the run as cancelled (exit 5), not
+   * as a tool failure, and the whole rollback still runs: the service is started before the
+   * deletions and the snapshot re-import, which need it, and ends up running.
+   */
+  @Test
+  void should_roll_back_to_the_snapshot_and_exit_5_when_cancelled_during_js_import() {
+    cancelDuringImport = true;
+    adapter.trees.add(List.of("/public/kept"));
+    adapter.trees.add(List.of("/public/kept", "/public/added"));
+    Plan plan = fx.ops().planImport(vendorImport());
+    Path snapshot = plan.summary().backupLocations().get(0);
+
+    RunOutcome outcome = fx.run(plan, EximFixture.RUN);
+
+    assertThat(outcome)
+        .as(fx.events.toString())
+        .isEqualTo(new RunOutcome.Cancelled("interrupted during js-import"));
+    assertThat(outcome.exitCode()).isEqualTo(5);
+    assertThat(adapter.refusedWhileDown).as("no REST call met a stopped server").isEmpty();
+    assertThat(adapter.deleted).containsExactly("/public/added");
+    List<Call> imports = tool("js-import");
+    assertThat(imports).hasSize(2);
+    assertThat(Path.of(imports.get(1).zip())).isEqualTo(snapshot);
+    assertThat(platform.serviceState).isEqualTo(ServiceController.State.RUNNING);
+    assertThat(fx.journal(EximFixture.RUN))
+        .containsSubsequence(
+            "import.stop-service:SUCCEEDED",
             "import.stop-service:ROLLED_BACK",
             "import.new-content-rollback:ROLLED_BACK",
             "import.snapshot-rollback:ROLLED_BACK");

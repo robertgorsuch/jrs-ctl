@@ -243,8 +243,14 @@ public final class HotfixFixture implements AutoCloseable {
   }
 
   public RunOutcome run(Plan plan, String runId) {
+    return run(plan, runId, new CancellationToken());
+  }
+
+  /** Runs with the given token, so a test can cancel from inside a step (Ctrl-C, SIGTERM). */
+  public RunOutcome run(Plan plan, String runId, CancellationToken token) {
     Runner runner = new Runner(store(), events::add, fake.clock, Sleeper.none());
-    return runner.run(plan, ctx(runId), plan.fingerprint(), RunOptions.DEFAULT);
+    Context ctx = new Context(runId, fake.home, services.platform(), token, Map.of());
+    return runner.run(plan, ctx, plan.fingerprint(), RunOptions.DEFAULT);
   }
 
   public static List<String> ids(Plan plan) {

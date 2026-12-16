@@ -530,6 +530,50 @@ class UpgradeRunTest {
     }
   }
 
+  /**
+   * GA review #391, #431 (groups 1, 10, 11): Ctrl-C after the vendor script has replaced the webapp
+   * must end the run as cancelled (exit 5) with point B restored and the old server started, which
+   * only happens if the compensations run with a live token.
+   */
+  @Test
+  void should_restore_point_b_and_restart_the_service_when_cancelled_after_the_vendor_script()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      String oldHash = f.sha(f.webappDir.resolve("scripts").resolve("app.js"));
+      Plan plan = f.ops().planUpgrade(newdb(f));
+      com.jaspersoft.jrsctl.core.engine.CancellationToken token =
+          new com.jaspersoft.jrsctl.core.engine.CancellationToken();
+      // the first start of the forward run is the one after the vendor script
+      f.fake.platform.controller.onStart =
+          () -> {
+            if (f.fake.platform.controller.events.stream().filter("start"::equals).count() == 1) {
+              token.cancel("operator pressed Ctrl-C");
+            }
+          };
+
+      RunOutcome outcome = f.run(plan, "r-up-cancel", RunOptions.DEFAULT, token);
+
+      assertThat(outcome)
+          .as(String.join("\n", f.logs()))
+          .isEqualTo(new RunOutcome.Cancelled("operator pressed Ctrl-C"));
+      assertThat(outcome.exitCode()).isEqualTo(5);
+      assertThat(UpgradeFixture.read(f.webappDir.resolve("version.txt")))
+          .as("the migrated webapp is put back to point B")
+          .isEqualTo(UpgradeFixture.OLD_VERSION);
+      assertThat(f.sha(f.webappDir.resolve("scripts").resolve("app.js"))).isEqualTo(oldHash);
+      assertThat(f.webappDir.resolve("WEB-INF").resolve("lib").resolve("jasperserver-9.0.0.jar"))
+          .doesNotExist();
+      assertThat(f.fake.platform.serviceState)
+          .isEqualTo(com.jaspersoft.jrsctl.core.platform.ServiceController.State.RUNNING);
+      List<String> journal =
+          f.store().transitions("r-up-cancel").stream()
+              .map(t -> t.stepId() + ":" + t.toState())
+              .toList();
+      assertThat(journal)
+          .anyMatch(s -> s.startsWith("run-vendor-upgrade") && s.endsWith(":ROLLED_BACK"));
+    }
+  }
+
   @Test
   void should_restore_point_b_and_restart_the_service_when_the_vendor_script_fails_after_copying()
       throws Exception {
