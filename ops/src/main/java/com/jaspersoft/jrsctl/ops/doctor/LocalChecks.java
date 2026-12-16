@@ -875,7 +875,7 @@ final class LocalChecks {
     }
     Optional<ServiceController> companion;
     try {
-      companion = CompanionDatabase.controller(s.platform(), s.config().toServiceConfig());
+      companion = CompanionDatabase.controller(s.platform(), s.config());
     } catch (RuntimeException e) {
       return ReportItem.warn(
           DATABASE_SERVICE,
