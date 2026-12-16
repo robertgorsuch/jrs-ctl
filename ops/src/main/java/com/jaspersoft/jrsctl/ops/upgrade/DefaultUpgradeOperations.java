@@ -940,6 +940,12 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
     ServiceRuntime upgraded =
         newTomcat.<ServiceRuntime>map(t -> new HostTomcatServiceRuntime(rt, t)).orElse(rt);
     steps.add(ServiceSteps.stop(upgraded, Phases.ROLLBACK, RestoreSteps.STOP_SERVICE));
+    ServiceRuntime restored = restoredRuntime(runId, set, newTomcat);
+    if (newTomcat.isPresent() && options.restoreDatabase()) {
+      // GA review #74: the old installation shares the database being rebuilt; nothing must run
+      // against it while init-js-db drops it
+      steps.add(ServiceSteps.stop(restored, Phases.ROLLBACK, RestoreSteps.STOP_RESTORED_SERVICE));
+    }
     // ADR-0049: a run into a new Tomcat never changed the old webapp or the installed buildomatic
     if (newTomcat.isEmpty()) {
       steps.add(new RestoreSteps.RestoreWebapp(rt, in));
@@ -968,7 +974,6 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
     // GA review blocker 7: on a WAR install point-config-at-target moved server.installDir to the
     // new Tomcat, so `rt` names the server being rolled back FROM. The start and the wait belong to
     // the Tomcat config.yaml named before the upgrade, which RestoreJrsctlConfig puts back.
-    ServiceRuntime restored = restoredRuntime(runId, set, newTomcat);
     steps.add(ServiceSteps.start(restored, Phases.ROLLBACK, RestoreSteps.START_SERVICE));
     steps.add(ServiceSteps.waitForServer(restored, Phases.ROLLBACK, RestoreSteps.WAIT_FOR_SERVER));
     steps.add(new RestoreSteps.RecordRollback(rt, in));

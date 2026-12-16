@@ -28,6 +28,14 @@ import java.util.Optional;
 final class RestoreSteps {
 
   static final String STOP_SERVICE = "stop-service";
+
+  /**
+   * GA review #74: after a side-by-side newdb run, {@code --restore-database} also stops the Tomcat
+   * the rollback restores, which may have been started again, before the database under it is
+   * rebuilt.
+   */
+  static final String STOP_RESTORED_SERVICE = "stop-restored-service";
+
   static final String RESTORE_WEBAPP = "restore-webapp";
   static final String RESTORE_BUILDOMATIC = "restore-buildomatic";
   static final String RESTORE_CONFIG = "restore-config";
