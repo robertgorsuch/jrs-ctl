@@ -6,6 +6,7 @@ import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.EventSink;
 import com.jaspersoft.jrsctl.core.platform.DiskSpace;
+import com.jaspersoft.jrsctl.core.platform.Durability;
 import com.jaspersoft.jrsctl.core.snapshot.Snapshot;
 import com.jaspersoft.jrsctl.core.state.SnapshotRecord;
 import com.jaspersoft.jrsctl.jrs.api.ExportRequest;
@@ -128,6 +129,9 @@ final class BackupSteps {
                     export(), sha, in.options().keyAlias(), in.options().keyPassword())
                 .render(),
             StandardCharsets.UTF_8);
+        // GA review #82: the record is how the vendor run and the rollback find the export
+        Durability.sync(set.externalRecord());
+        Durability.syncDirectory(set.dir());
         Logs.info(rt, ctx, out, this, "adopted " + export() + " (sha256 " + sha + ")");
         return StepResult.ok();
       } catch (IOException e) {
@@ -400,7 +404,11 @@ final class BackupSteps {
               "js-export exited 0 but wrote no archive at " + part,
               VendorTools.outputHint("js-export") + ", then run again");
         }
-        Files.move(part, output, StandardCopyOption.REPLACE_EXISTING);
+        // GA review #82: newdb drops the database right after this, so the export must be on
+        // stable storage before it is published under its final name
+        Durability.sync(part);
+        Durability.move(part, output, StandardCopyOption.REPLACE_EXISTING);
+        Durability.syncDirectory(output.toAbsolutePath().getParent());
         PointB.writeSha(output, rt.files().sha256(output));
         Logs.info(rt, ctx, out, this, "exported " + size + " bytes to " + output);
         return StepResult.ok();

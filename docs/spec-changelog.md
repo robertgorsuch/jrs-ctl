@@ -65,6 +65,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (point-B artefacts are forced to disk; GA review #82)
+
+- §6.5, §10.2: the point-B full export, the webapp and buildomatic archives, their `.sha256` files and the adopted-export record are forced to stable storage before they are published (`Durability.sync`, then the rename through `Durability.move` and `syncDirectory`). A power cut after newdb dropped the database could otherwise leave no usable backup.
+
 ## Draft 1.2 amendment — 2026-12-16 (backup-keystore takes ks and ksp from different directories; GA review #81)
 
 - §10.2 point B: `backup-keystore` bases its snapshot on the deepest common directory of `.jrsks` and `.jrsksp` instead of the keystore's own directory, so a layout where `keystore.init.properties` puts them apart is backed up and restored; files on different roots are refused with a message naming both.

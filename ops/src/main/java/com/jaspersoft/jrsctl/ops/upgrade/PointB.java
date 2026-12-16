@@ -1,6 +1,7 @@
 package com.jaspersoft.jrsctl.ops.upgrade;
 
 import com.jaspersoft.jrsctl.core.engine.CancellationToken;
+import com.jaspersoft.jrsctl.core.platform.Durability;
 import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.platform.Trees;
 import com.jaspersoft.jrsctl.core.snapshot.Snapshot;
@@ -74,7 +75,11 @@ final class PointB {
   }
 
   static void writeSha(Path archive, String sha256) throws IOException {
-    Files.writeString(SnapshotSet.shaFileFor(archive), sha256 + "\n", StandardCharsets.UTF_8);
+    Path sha = SnapshotSet.shaFileFor(archive);
+    Files.writeString(sha, sha256 + "\n", StandardCharsets.UTF_8);
+    // GA review #82: the hash is what makes the archive count as point B; forced like the archive
+    Durability.sync(sha);
+    Durability.syncDirectory(sha.toAbsolutePath().getParent());
   }
 
   /** Pre-1.4.0 staging name, removed when a crash left one behind (issue #48). */
