@@ -2,7 +2,6 @@ package com.jaspersoft.jrsctl.core.platform;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -67,8 +66,8 @@ interface TomcatProcessFinder {
 
     /**
      * True when the process runs the Tomcat under {@code dir}: its command line mentions the
-     * directory, or its catalina.home/base lies beneath it. Comparison is case-insensitive because
-     * Windows paths are.
+     * directory at path boundaries ({@link PathMentions}), or its catalina.home/base lies beneath
+     * it. Comparison is case-insensitive because Windows paths are.
      */
     boolean belongsTo(Path dir) {
       Path wanted = dir.toAbsolutePath().normalize();
@@ -82,9 +81,9 @@ interface TomcatProcessFinder {
       if (commandLine.isBlank()) {
         return false;
       }
-      String line = commandLine.toLowerCase(Locale.ROOT);
-      return line.contains(wanted.toString().toLowerCase(Locale.ROOT))
-          || line.contains(wantedReal.toString().toLowerCase(Locale.ROOT));
+      // GHSA-qm83 group 48: at path boundaries, so /opt/tomcat does not claim /opt/tomcat9
+      return PathMentions.mentions(commandLine, wanted.toString())
+          || PathMentions.mentions(commandLine, wantedReal.toString());
     }
 
     private static boolean under(Path candidate, Path wanted, Path wantedReal) {

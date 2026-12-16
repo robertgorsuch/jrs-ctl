@@ -442,6 +442,41 @@ public final class VendorTools {
   }
 
   /**
+   * GHSA-qm83 group 107: the vendor wrappers pass their arguments on unquoted ({@code $*} in every
+   * buildomatic {@code .sh}, {@code %1}..{@code %9} re-read by cmd in every {@code .bat}), so an
+   * argument, or the script's own path, holding a blank or a glob character (shell) or a double
+   * quote or a percent sign (batch) reaches the vendor tool split, expanded or cut short; an empty
+   * {@code scriptPath} is not checked. This names the first such argument by its option ({@code the
+   * value of --keypass}) or its position, never by its value, which may be a password; empty when
+   * every argument is safe.
+   */
+  static Optional<String> unsafeArgument(boolean batch, String scriptPath, List<String> args) {
+    String forbidden = batch ? "\"%" : " \t\n*?[";
+    if (holdsAny(scriptPath, forbidden)) {
+      return Optional.of("the path of the vendor script");
+    }
+    for (int i = 0; i < args.size(); i++) {
+      if (holdsAny(args.get(i), forbidden)) {
+        String previous = i > 0 ? args.get(i - 1) : "";
+        return Optional.of(
+            previous.startsWith("--")
+                ? "the value of " + previous
+                : "argument " + (i + 1) + " to the vendor script");
+      }
+    }
+    return Optional.empty();
+  }
+
+  private static boolean holdsAny(String text, String characters) {
+    for (int i = 0; i < characters.length(); i++) {
+      if (text.indexOf(characters.charAt(i)) >= 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * The inherited {@code JAVA_OPTS} with {@code -Djs.cache.provider=<provider>} appended, or the
    * inherited value unchanged when it already names that property, so an operator's own choice
    * wins.
@@ -511,9 +546,30 @@ public final class VendorTools {
           "vendor.javaHome is not set; buildomatic needs a JDK",
           "set vendor.javaHome in config.yaml to the JDK the vendor scripts should use");
     }
+    boolean batch = script.get().getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bat");
+    // js-import.sh and js-export.sh run their helpers through an unquoted $(dirname $0); the
+    // other shell wrappers work relative to the buildomatic folder, so their path may hold a blank
+    boolean pathReused =
+        batch
+            || invocation.script().equals(Buildomatic.EXPORT_SCRIPT)
+            || invocation.script().equals(Buildomatic.IMPORT_SCRIPT);
+    Optional<String> unsafe =
+        unsafeArgument(batch, pathReused ? script.get().toString() : "", invocation.args());
+    if (unsafe.isPresent()) {
+      return new VendorRun.NotStarted(
+          unsafe.get()
+              + " holds a character the vendor "
+              + invocation.script()
+              + " wrapper cannot"
+              + " pass on intact ("
+              + (batch ? "a double quote or a percent sign" : "a blank or one of * ? [")
+              + "); nothing was run",
+          "use the REST strategy (vendor.strategy: rest) for this export or import, or rename or"
+              + " move the file or folder, or change the password, so it has none of those"
+              + " characters");
+    }
     List<String> command = new ArrayList<>();
     command.add(script.get().toString());
-    boolean batch = script.get().getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".bat");
     for (String arg : invocation.args()) {
       command.add(batch ? quoteForCmd(arg) : arg);
     }

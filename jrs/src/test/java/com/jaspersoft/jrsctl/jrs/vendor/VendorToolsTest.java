@@ -566,6 +566,63 @@ class VendorToolsTest {
         .doesNotContain(out.toString());
   }
 
+  /**
+   * GHSA-qm83 group 107: cmd re-reads a batch wrapper's arguments, so a double quote or a percent
+   * sign in one (here a keystore password) cannot reach the importer intact. Nothing is launched,
+   * and the refusal names the option, never the password.
+   */
+  @Test
+  void should_refuse_without_launching_when_a_batch_argument_holds_a_double_quote()
+      throws IOException {
+    CapturingRunner windowsRunner = new CapturingRunner().exit(0, "Import finished");
+    Platform windows = new FakePlatform(Platform.OsFamily.WINDOWS, windowsRunner);
+    Path dir = tmp.resolve("win").resolve("buildomatic");
+    Files.createDirectories(dir);
+    Files.writeString(dir.resolve("js-import.bat"), "@echo off\r\n");
+    Buildomatic bat = new BuildomaticLocator(windows).locate(tmp.resolve("win")).orElseThrow();
+    String password = "Pa\"ss&1";
+
+    VendorRun result =
+        new VendorTools(windowsRunner, windows.files(), redactor)
+            .run(
+                new VendorTools.Invocation(
+                    bat,
+                    "js-import",
+                    List.of("--input-zip", "x.zip", "--keypass", password),
+                    Optional.of(javaHome)),
+                sink,
+                scope);
+
+    assertThat(result).isInstanceOf(VendorRun.NotStarted.class);
+    VendorRun.NotStarted refused = (VendorRun.NotStarted) result;
+    assertThat(refused.reason()).contains("the value of --keypass").doesNotContain(password);
+    assertThat(refused.remediation()).contains("REST strategy");
+    assertThat(windowsRunner.requests()).isEmpty();
+  }
+
+  @Test
+  void should_name_unsafe_arguments_for_each_wrapper_kind_when_checking_them() {
+    assertThat(VendorTools.unsafeArgument(true, "C:\\js\\js-import.bat", List.of("a b", "x,y")))
+        .as("blanks and commas are quoted for cmd, so they are safe")
+        .isEmpty();
+    assertThat(VendorTools.unsafeArgument(true, "C:\\js\\js-import.bat", List.of("100%")))
+        .contains("argument 1 to the vendor script");
+    assertThat(VendorTools.unsafeArgument(true, "C:\\a\"b\\js-import.bat", List.of()))
+        .contains("the path of the vendor script");
+    assertThat(VendorTools.unsafeArgument(false, "/opt/js/js-import.sh", List.of("a\"b%")))
+        .as("the shell wrappers keep quotes and percent signs")
+        .isEmpty();
+    assertThat(
+            VendorTools.unsafeArgument(
+                false, "/opt/js/js-import.sh", List.of("--input-zip", "/tmp/my export.zip")))
+        .contains("the value of --input-zip");
+    assertThat(
+            VendorTools.unsafeArgument(false, "/opt/js/js-import.sh", List.of("--keypass", "p*")))
+        .contains("the value of --keypass");
+    assertThat(VendorTools.unsafeArgument(false, "/opt/my js/js-import.sh", List.of()))
+        .contains("the path of the vendor script");
+  }
+
   @Test
   void should_report_a_failure_when_ant_says_build_failed_but_the_wrapper_exits_zero() {
     runner.exit(0, "some noise", "BUILD FAILED", "js-import.sh returns anyway");

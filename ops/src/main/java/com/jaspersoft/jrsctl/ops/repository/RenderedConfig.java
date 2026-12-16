@@ -1,6 +1,7 @@
 package com.jaspersoft.jrsctl.ops.repository;
 
 import com.jaspersoft.jrsctl.core.engine.Context;
+import com.jaspersoft.jrsctl.core.platform.Trees;
 import com.jaspersoft.jrsctl.core.redact.Redactor;
 import com.jaspersoft.jrsctl.jrs.vendor.Buildomatic;
 import java.io.BufferedReader;
@@ -115,14 +116,8 @@ final class RenderedConfig {
 
   /** Removes the copy directory and what it holds; a missing directory is a no-op. */
   static void deleteCopy(Path dir) throws IOException {
-    if (!Files.exists(dir)) {
-      return;
-    }
-    try (Stream<Path> walk = Files.walk(dir)) {
-      for (Path p : walk.sorted(Comparator.reverseOrder()).toList()) {
-        Files.deleteIfExists(p);
-      }
-    }
+    // GHSA-qm83 group 47: Trees removes a junction or link as a link, never what it points at
+    Trees.deleteRecursively(dir);
   }
 
   private static int indexOfSeparator(String line) {

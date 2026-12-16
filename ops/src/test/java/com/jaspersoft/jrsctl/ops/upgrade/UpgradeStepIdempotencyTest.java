@@ -28,6 +28,7 @@ import com.jaspersoft.jrsctl.ops.upgrade.UpgradeOperations.RollbackPoint;
 import com.jaspersoft.jrsctl.ops.upgrade.UpgradeOperations.UpgradeOptions;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
@@ -982,8 +983,9 @@ class UpgradeStepIdempotencyTest {
   }
 
   /**
-   * GA review #77: a cache that cannot be emptied (a read-only file on Windows, here) is a warning;
-   * the finished vendor upgrade is not rolled back over it.
+   * GA review #77: a cache that cannot be emptied (a file another process holds open on Windows,
+   * here) is a warning; the finished vendor upgrade is not rolled back over it. A read-only file no
+   * longer serves: the cache clear goes through {@code Trees}, which clears that attribute.
    */
   @Test
   @EnabledOnOs(OS.WINDOWS)
@@ -994,13 +996,10 @@ class UpgradeStepIdempotencyTest {
       Plan plan = f.ops().planUpgrade(newdb(f));
       Context ctx = start(f, plan, "r-ctc-held");
       Step step = Idempotency.step(plan, "clear-tomcat-caches");
-      // a read-only file cannot be deleted on Windows; the attribute is cleared again for cleanup
-      Files.setAttribute(held, "dos:readonly", true);
+      // java.io opens without FILE_SHARE_DELETE, so Windows refuses to delete the file meanwhile
       StepResult result;
-      try {
+      try (RandomAccessFile open = new RandomAccessFile(held.toFile(), "r")) {
         result = step.execute(ctx, f.events::add);
-      } finally {
-        Files.setAttribute(held, "dos:readonly", false);
       }
 
       assertThat(result).isInstanceOf(StepResult.Ok.class);
