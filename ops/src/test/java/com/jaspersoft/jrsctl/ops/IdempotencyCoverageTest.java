@@ -134,6 +134,9 @@ import org.junit.jupiter.api.Test;
  *     <td>UpgradeStepIdempotencyTest#should_remove_the_copy_when_copy_webapp_to_tomcat_compensates_twice</td></tr>
  * <tr><td>upgrade PasswordSteps.MigratePasswords (irreversible)</td>
  *     <td colspan="2">UpgradeStepIdempotencyTest#should_migrate_once_when_migrate_passwords_executes_twice</td></tr>
+ * <tr><td>upgrade VendorSteps.ScrubKeyPassword</td>
+ *     <td>UpgradeStepIdempotencyTest#should_remove_the_key_password_once_when_scrub_key_password_executes_twice</td>
+ *     <td>no-op: the vendor-phase rollback restores the whole file through write-master-properties</td></tr>
  * <tr><td>upgrade PostUpgradeSteps.ClearTomcatCaches</td>
  *     <td>UpgradeStepIdempotencyTest#should_empty_work_and_temp_when_clear_tomcat_caches_executes_twice</td>
  *     <td>irreversible: caches regenerate, compensation is a no-op</td></tr>
@@ -490,6 +493,9 @@ class IdempotencyCoverageTest {
                   + "should_replace_the_copy_when_copy_webapp_to_tomcat_executes_twice;"
                   + U
                   + "should_remove_the_copy_when_copy_webapp_to_tomcat_compensates_twice"),
+          Map.entry(
+              OPS + "upgrade.VendorSteps$ScrubKeyPassword",
+              U + "should_remove_the_key_password_once_when_scrub_key_password_executes_twice"),
           Map.entry(
               OPS + "upgrade.EventSteps$ImportEvents",
               U + "should_import_once_when_import_events_executes_twice"),

@@ -11,6 +11,11 @@
 - `import --source-keystore` rollback puts the server keystore files back with their own mode and owner (the backup keeps them).
 - The staged `default_master.properties` keeps the original's access rules (owner-only when there was none), and its temporary copy is removed when staging fails.
 - An upgrade rollback gives the restored webapp folder the owner, group and mode of the folder it replaces (owner only on Windows).
+## Draft 1.2 amendment — 2026-12-16 (passwords left in the target buildomatic; GHSA-vg6x groups 154, 165, 169)
+
+- `upgrade`: with `--key-password-ref`, a new step `scrub-key-password` (vendor-upgrade phase, after `run-vendor-upgrade` and `import-events`) removes the key password jrsctl wrote into the target's `default_master.properties`. The database password stays, as the vendor buildomatic needs it; the plan warning names it.
+- `write-master-properties` never takes a file that already carries jrsctl's override header as the vendor's original (a resumed run, or a package an interrupted run staged): only the part above the header is kept, and none when that part is blank.
+- `upgrade --test` and a vendor-phase rollback remove the `build_conf` (or `build_conf/default`) folder the vendor rendered from the staged file when it did not exist before the run, and warn naming it when it did.
 
 ## Draft 1.2 amendment — 2026-12-16 (a failed passwords dry run is a refusal; GA review group 118)
 

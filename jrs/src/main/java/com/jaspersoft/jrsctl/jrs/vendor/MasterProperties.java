@@ -1,5 +1,6 @@
 package com.jaspersoft.jrsctl.jrs.vendor;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -94,8 +95,16 @@ public final class MasterProperties {
     Path file = buildomaticDir.resolve(Buildomatic.MASTER_PROPERTIES);
     Path backup = backupFor(runDir);
     Files.createDirectories(runDir);
+    // GHSA-vg6x group 154: a file that already carries jrsctl's header is jrsctl's own (a resumed
+    // run whose backup went with the run directory, or a package an interrupted run staged), not
+    // the vendor's original: only what precedes jrsctl's header is the vendor's, and a file with
+    // nothing there (a fresh package) gets no backup, so the rollback deletes it
     if (!Files.exists(backup) && Files.isRegularFile(file)) {
-      Files.copy(file, backup, StandardCopyOption.COPY_ATTRIBUTES);
+      if (isStaged(file)) {
+        backupVendorPart(file, backup);
+      } else {
+        Files.copy(file, backup, StandardCopyOption.COPY_ATTRIBUTES);
+      }
     }
     Optional<Path> original = Files.isRegularFile(backup) ? Optional.of(backup) : Optional.empty();
     Path tmp = buildomaticDir.resolve(Buildomatic.MASTER_PROPERTIES + ".jrsctl-tmp");
@@ -223,6 +232,100 @@ public final class MasterProperties {
     } else if (isStaged(file)) {
       Files.deleteIfExists(file);
     }
+  }
+
+  /**
+   * Writes the part of a staged file that came from the vendor's original (every line before the
+   * override header, less the blank lines {@link #stage} added) to {@code backup} in the run
+   * directory; writes nothing when that part is blank.
+   */
+  private static void backupVendorPart(Path file, Path backup) throws IOException {
+    String header = "#" + OVERRIDE_HEADER;
+    byte[] newline = System.lineSeparator().getBytes(StandardCharsets.ISO_8859_1);
+    Path partial = backup.resolveSibling(backup.getFileName() + ".part");
+    boolean any = false;
+    try (BufferedReader in = Files.newBufferedReader(file, StandardCharsets.ISO_8859_1)) {
+      try (OutputStream out = Files.newOutputStream(partial)) {
+        int blanks = 0;
+        for (String line = in.readLine(); line != null; line = in.readLine()) {
+          if (line.startsWith(header)) {
+            break;
+          }
+          if (line.isEmpty()) {
+            blanks++;
+            continue;
+          }
+          for (; blanks > 0; blanks--) {
+            out.write(newline);
+          }
+          out.write(line.getBytes(StandardCharsets.ISO_8859_1));
+          out.write(newline);
+          any = true;
+        }
+      }
+    }
+    if (any) {
+      Files.move(partial, backup, StandardCopyOption.REPLACE_EXISTING);
+    } else {
+      Files.delete(partial);
+    }
+  }
+
+  /**
+   * Removes from a staged file the entries jrsctl wrote below its override header for {@code keys}
+   * (GHSA-vg6x group 165: a password needed only for one vendor run). The vendor's part above the
+   * header is never touched. The file keeps its attributes: it is copied with them, rewritten and
+   * renamed over itself. Returns how many lines went; a file that is missing, not staged or already
+   * free of the keys is left as it is, so a second call changes nothing.
+   */
+  public static int removeStagedKeys(Path file, Set<String> keys) throws IOException {
+    if (!isStaged(file)) {
+      return 0;
+    }
+    String header = "#" + OVERRIDE_HEADER;
+    byte[] newline = System.lineSeparator().getBytes(StandardCharsets.ISO_8859_1);
+    Path tmp = file.resolveSibling(file.getFileName() + ".jrsctl-scrub");
+    int removed = 0;
+    try {
+      Files.deleteIfExists(tmp);
+      Files.copy(file, tmp, StandardCopyOption.COPY_ATTRIBUTES);
+      try (BufferedReader in = Files.newBufferedReader(file, StandardCharsets.ISO_8859_1);
+          OutputStream out =
+              Files.newOutputStream(
+                  tmp,
+                  java.nio.file.StandardOpenOption.WRITE,
+                  java.nio.file.StandardOpenOption.TRUNCATE_EXISTING)) {
+        boolean ours = false;
+        for (String line = in.readLine(); line != null; line = in.readLine()) {
+          ours |= line.startsWith(header);
+          if (ours && keys.contains(keyOf(line))) {
+            removed++;
+            continue;
+          }
+          out.write(line.getBytes(StandardCharsets.ISO_8859_1));
+          out.write(newline);
+        }
+      }
+      if (removed > 0) {
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+      }
+    } finally {
+      Files.deleteIfExists(tmp);
+    }
+    return removed;
+  }
+
+  /** The key of a {@code key=value} or {@code key: value} line as jrsctl writes it; blank else. */
+  private static String keyOf(String line) {
+    String t = line.stripLeading();
+    if (t.isEmpty() || t.startsWith("#") || t.startsWith("!")) {
+      return "";
+    }
+    int end = 0;
+    while (end < t.length() && "=: \t".indexOf(t.charAt(end)) < 0) {
+      end++;
+    }
+    return t.substring(0, end);
   }
 
   /** True when {@code file} exists and carries the override header {@link #stage} writes. */

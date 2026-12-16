@@ -132,6 +132,65 @@ class MasterPropertiesTest {
     assertThat(Files.readString(file, StandardCharsets.ISO_8859_1)).isEqualTo(ORIGINAL);
   }
 
+  /**
+   * GHSA-vg6x group 154: a fresh package staged by a run that lost its backup (resume in a new run
+   * directory) must not have jrsctl's own file, passwords included, kept as the "original".
+   */
+  @Test
+  void should_not_back_up_jrsctls_own_file_as_the_original_when_restaging() throws IOException {
+    MasterProperties.stage(
+        buildomatic,
+        Map.of("dbType", "mysql"),
+        Map.of("dbPassword", "s3cret".toCharArray()),
+        runDir);
+    Path otherRun = tmp.resolve("runs").resolve("r-2");
+
+    MasterProperties.stage(
+        buildomatic,
+        Map.of("dbType", "mysql"),
+        Map.of("dbPassword", "s3cret".toCharArray()),
+        otherRun);
+    MasterProperties.restore(buildomatic, otherRun);
+
+    assertThat(file).doesNotExist();
+    assertThat(MasterProperties.backupFor(otherRun)).doesNotExist();
+  }
+
+  /** The same with a vendor original: only the vendor's part is kept and put back. */
+  @Test
+  void should_back_up_only_the_vendor_part_when_restaging_a_staged_original() throws IOException {
+    Files.writeString(file, ORIGINAL, StandardCharsets.ISO_8859_1);
+    MasterProperties.stage(
+        buildomatic, Map.of("dbHost", "h"), Map.of("dbPassword", "s3cret".toCharArray()), runDir);
+    Path otherRun = tmp.resolve("runs").resolve("r-2");
+
+    MasterProperties.stage(buildomatic, Map.of("dbHost", "h2"), otherRun);
+    MasterProperties.restore(buildomatic, otherRun);
+
+    assertThat(Files.readString(file, StandardCharsets.ISO_8859_1))
+        .isEqualTo(ORIGINAL.replace("\n", System.lineSeparator()))
+        .doesNotContain("s3cret");
+  }
+
+  /** GHSA-vg6x group 165: only jrsctl's own entry goes; the vendor's part is never touched. */
+  @Test
+  void should_remove_only_jrsctls_own_entries_when_removing_staged_keys() throws IOException {
+    Files.writeString(file, "a.keypass=vendor-own\n", StandardCharsets.ISO_8859_1);
+    MasterProperties.stage(
+        buildomatic,
+        Map.of("a.keyalias", "k"),
+        Map.of("a.keypass", "s3cret".toCharArray()),
+        runDir);
+
+    assertThat(MasterProperties.removeStagedKeys(file, java.util.Set.of("a.keypass"))).isEqualTo(1);
+    assertThat(MasterProperties.removeStagedKeys(file, java.util.Set.of("a.keypass"))).isZero();
+
+    String content = Files.readString(file, StandardCharsets.ISO_8859_1);
+    assertThat(content).contains("a.keypass=vendor-own").contains("a.keyalias=k");
+    assertThat(content).doesNotContain("s3cret");
+    assertThat(buildomatic.resolve(Buildomatic.MASTER_PROPERTIES + ".jrsctl-scrub")).doesNotExist();
+  }
+
   @Test
   void should_leave_the_restored_original_alone_when_restored_twice() throws IOException {
     Files.writeString(file, ORIGINAL, StandardCharsets.ISO_8859_1);

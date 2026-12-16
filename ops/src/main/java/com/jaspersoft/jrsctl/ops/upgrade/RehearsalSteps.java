@@ -195,7 +195,7 @@ final class RehearsalSteps {
     @Override
     public String detail() {
       return "removes the staged default_master.properties and keystore.init.properties, or puts"
-          + " the package's own back";
+          + " the package's own back, and the build_conf/default the validation rendered";
     }
 
     // The end state of a rehearsal is the package untouched; undoing this step would mean

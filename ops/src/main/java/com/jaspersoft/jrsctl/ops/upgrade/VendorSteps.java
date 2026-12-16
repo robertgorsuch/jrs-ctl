@@ -8,6 +8,7 @@ import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.EventSink;
 import com.jaspersoft.jrsctl.core.platform.Durability;
+import com.jaspersoft.jrsctl.core.platform.Trees;
 import com.jaspersoft.jrsctl.core.secrets.Secret;
 import com.jaspersoft.jrsctl.core.secrets.SecretException;
 import com.jaspersoft.jrsctl.core.secrets.SecretRef;
@@ -35,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -54,6 +56,38 @@ import java.util.stream.Collectors;
 final class VendorSteps {
 
   static final String WRITE_MASTER_PROPERTIES = "write-master-properties";
+  static final String SCRUB_KEY_PASSWORD = "scrub-key-password";
+  static final String BUILD_CONF = "build_conf";
+  static final String BUILD_CONF_DEFAULT = "default";
+
+  /** Run-directory marker naming the folder a vendor run will render into, absent before it. */
+  static final String RENDERED_ABSENT_MARKER = "rendered-config.absent";
+
+  static final String RENDERED_CHECKED_MARKER = "rendered-config.checked";
+
+  /**
+   * GHSA-vg6x group 169: notes, once per run and before anything is staged, the topmost of {@code
+   * build_conf} and {@code build_conf/default} that does not exist yet, so the staging step's
+   * compensation can remove what a vendor run renders there.
+   */
+  static void recordRenderedConfig(Path runDir, Path buildomaticDir) throws IOException {
+    Path checked = runDir.resolve(RENDERED_CHECKED_MARKER);
+    if (Files.exists(checked)) {
+      return;
+    }
+    Files.createDirectories(runDir);
+    Path conf = buildomaticDir.resolve(BUILD_CONF);
+    Path rendered = conf.resolve(BUILD_CONF_DEFAULT);
+    Optional<Path> absent =
+        !Files.exists(conf)
+            ? Optional.of(conf)
+            : Files.exists(rendered) ? Optional.empty() : Optional.of(rendered);
+    if (absent.isPresent()) {
+      Files.writeString(runDir.resolve(RENDERED_ABSENT_MARKER), absent.get().toString(), UTF_8);
+    }
+    Files.writeString(checked, "", UTF_8);
+  }
+
   static final String STAGE_KEYSTORE_INIT = "stage-keystore-init";
   static final String RUN_VENDOR_UPGRADE = "run-vendor-upgrade";
   static final String STOP_SERVICE = "stop-service";
@@ -361,6 +395,83 @@ final class VendorSteps {
     }
   }
 
+  /**
+   * GHSA-vg6x group 165: the key password {@link WriteMasterProperties} wrote for the vendor run
+   * (ADR-0028) is needed by nothing after it and the event import, yet stayed in the target's
+   * {@code default_master.properties} in plain text. This removes jrsctl's entry once they have
+   * succeeded. Idempotent: a file without the entry is left as it is. The compensation has nothing
+   * to undo: a rollback of the vendor phase puts the whole file back through {@link
+   * WriteMasterProperties#compensate}, and nothing reads the key password after this step.
+   */
+  static final class ScrubKeyPassword implements Step {
+    private final UpgradeInput in;
+    private final UpgradeRuntime rt;
+
+    ScrubKeyPassword(UpgradeRuntime rt, UpgradeInput in) {
+      this.rt = Objects.requireNonNull(rt, "rt");
+      this.in = Objects.requireNonNull(in, "in");
+    }
+
+    private Path masterFile() {
+      return in.targetBuildomatic()
+          .orElse(in.target().dir().resolve(UpgradeInput.BUILDOMATIC))
+          .resolve(Buildomatic.MASTER_PROPERTIES);
+    }
+
+    @Override
+    public String id() {
+      return SCRUB_KEY_PASSWORD;
+    }
+
+    @Override
+    public String title() {
+      return "remove the key password from the target default_master.properties";
+    }
+
+    @Override
+    public String phase() {
+      return Phases.VENDOR_UPGRADE;
+    }
+
+    @Override
+    public String detail() {
+      return KEY_PASS_PROPERTY + " in " + masterFile();
+    }
+
+    @Override
+    public CheckResult precheck(Context ctx) {
+      return CheckResult.pass();
+    }
+
+    @Override
+    public StepResult execute(Context ctx, EventSink out) {
+      try {
+        int removed = MasterProperties.removeStagedKeys(masterFile(), Set.of(KEY_PASS_PROPERTY));
+        Logs.info(
+            rt,
+            ctx,
+            out,
+            this,
+            removed > 0
+                ? "removed " + KEY_PASS_PROPERTY + " from " + masterFile()
+                : "no " + KEY_PASS_PROPERTY + " left in " + masterFile());
+        return StepResult.ok();
+      } catch (IOException e) {
+        return Failures.recoverable(
+            "cannot remove " + KEY_PASS_PROPERTY + " from " + masterFile() + ": " + e.getMessage(),
+            "check write access to the target package, or delete the "
+                + KEY_PASS_PROPERTY
+                + " line from that file by hand");
+      }
+    }
+
+    @Override
+    public StepResult compensate(Context ctx, EventSink out) {
+      // nothing to undo: see the class comment
+      return StepResult.ok();
+    }
+  }
+
   static final class WriteMasterProperties implements Step {
     private final UpgradeRuntime rt;
     private final UpgradeInput in;
@@ -403,6 +514,44 @@ final class VendorSteps {
 
     private Path masterFile() {
       return buildomaticDir().resolve(Buildomatic.MASTER_PROPERTIES);
+    }
+
+    /**
+     * GHSA-vg6x group 169: removes the {@code build_conf} or {@code build_conf/default} a vendor
+     * run rendered from the staged file (database password included) when it did not exist before
+     * this run staged it; warns, naming the folder, when the package already had one. Idempotent:
+     * the marker goes last.
+     */
+    private StepResult cleanRenderedConfig(Context ctx, EventSink out) {
+      Path runDir = ctx.home().runDir(ctx.runId());
+      Path marker = runDir.resolve(RENDERED_ABSENT_MARKER);
+      Path rendered = buildomaticDir().resolve(BUILD_CONF).resolve(BUILD_CONF_DEFAULT);
+      try {
+        if (Files.isRegularFile(marker)) {
+          Path created = Path.of(Files.readString(marker, UTF_8).strip());
+          if (created.startsWith(buildomaticDir())) {
+            Trees.deleteRecursively(created);
+            Logs.info(rt, ctx, out, this, "removed " + created + ", rendered from the staged file");
+          }
+          Files.delete(marker);
+        } else if (Files.isRegularFile(runDir.resolve(RENDERED_CHECKED_MARKER))
+            && Files.isDirectory(rendered)) {
+          Logs.warn(
+              rt,
+              ctx,
+              out,
+              this,
+              rendered
+                  + " existed before this run; a vendor run may have rendered the staged"
+                  + " default_master.properties into it, database password included: run js-ant"
+                  + " clean-config there if nothing else needs it");
+        }
+        return StepResult.ok();
+      } catch (IOException e) {
+        return Failures.recoverable(
+            "cannot remove " + rendered + ": " + e.getMessage(),
+            "delete " + rendered + " by hand: it may hold the database password");
+      }
     }
 
     /**
@@ -519,6 +668,13 @@ final class VendorSteps {
                   + dbPassword.get().render()
                   + ")");
         }
+        try {
+          recordRenderedConfig(runDir, buildomaticDir());
+        } catch (IOException e) {
+          return Failures.recoverable(
+              "cannot write to the run directory: " + e.getMessage(),
+              "check free space and permissions under the jrsctl home");
+        }
         return stage(ctx, out, overrides, secrets, runDir);
       } finally {
         for (char[] chars : secrets.values()) {
@@ -567,7 +723,7 @@ final class VendorSteps {
     public StepResult compensate(Context ctx, EventSink out) {
       try {
         MasterProperties.restore(buildomaticDir(), ctx.home().runDir(ctx.runId()));
-        return StepResult.ok();
+        return cleanRenderedConfig(ctx, out);
       } catch (IOException e) {
         return Failures.recoverable(
             "cannot restore "

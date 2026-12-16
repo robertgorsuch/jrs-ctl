@@ -607,6 +607,10 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
       // (upgrade guide 10.1 p.80, installation guide p.256; issue #106)
       steps.add(new EventSteps.ImportEvents(rt, in));
     }
+    if (options.keyPassword().isPresent()) {
+      // GHSA-vg6x group 165: the key password served the vendor run and the event import only
+      steps.add(new VendorSteps.ScrubKeyPassword(rt, in));
+    }
     if (options.mode() == Mode.SAMEDB && options.migratePasswords()) {
       // the vendor's password migration, while the server is still down (installation guide
       // 10.1 pp.194-199; issue #108); refused for a target below 10.1 in prepare()
