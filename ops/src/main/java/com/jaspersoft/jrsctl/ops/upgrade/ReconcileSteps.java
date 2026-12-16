@@ -49,6 +49,25 @@ final class ReconcileSteps {
   static final String AUDIT_CUSTOMIZATION_APPLIED = "customizations.reapplied";
   static final String CONFLICT = "CONFLICT";
 
+  /**
+   * Where the customization reapply snapshot is based: the configured base when every file lies
+   * under it, else the deepest directory the re-applied files themselves share. The configured base
+   * is left out of that second case, since with {@code --tomcat-dir} on another drive it shares no
+   * root with the new Tomcat (GA review #84).
+   *
+   * @throws IllegalStateException when the files themselves share no root
+   */
+  static Path snapshotBase(Path configuredBase, List<Path> files) {
+    if (files.stream().allMatch(f -> f.startsWith(configuredBase))) {
+      return configuredBase;
+    }
+    return HotfixPaths.commonAncestor(
+            files.stream().map(f -> f.toAbsolutePath().normalize().getParent()).toList())
+        .orElseThrow(
+            () ->
+                new IllegalStateException("the files to re-apply share no common root: " + files));
+  }
+
   private ReconcileSteps() {}
 
   static final class PlanHotfixReapply implements Step {
@@ -367,19 +386,8 @@ final class ReconcileSteps {
       return target.resolve(source.relativize(registered)).normalize();
     }
 
-    /** The configured snapshot base, widened to hold files mapped into {@code --tomcat-dir}. */
     private Path snapshotBase(List<Path> files) {
-      Path base = in.paths().commonBase();
-      if (files.stream().allMatch(f -> f.startsWith(base))) {
-        return base;
-      }
-      List<Path> all = new ArrayList<>(files);
-      all.add(base);
-      return HotfixPaths.commonAncestor(all)
-          .orElseThrow(
-              () ->
-                  new IllegalStateException(
-                      "the files to re-apply share no common root with " + base));
+      return ReconcileSteps.snapshotBase(in.paths().commonBase(), files);
     }
 
     private void copyOver(Path source, Path target) throws IOException {

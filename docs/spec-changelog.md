@@ -65,6 +65,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (customization reapply works across drives; GA review #84)
+
+- §10 reconcile: the snapshot `plan-customization-reapply` takes before it overwrites files is based on the configured base when every file lies under it, else on the deepest directory the re-applied files share. It was widened to include the configured base, which with `--tomcat-dir` on another Windows drive shares no root with the new Tomcat, so the reapply failed.
+
 ## Draft 1.2 amendment — 2026-12-16 (point-B artefacts are forced to disk; GA review #82)
 
 - §6.5, §10.2: the point-B full export, the webapp and buildomatic archives, their `.sha256` files and the adopted-export record are forced to stable storage before they are published (`Durability.sync`, then the rename through `Durability.move` and `syncDirectory`). A power cut after newdb dropped the database could otherwise leave no usable backup.
