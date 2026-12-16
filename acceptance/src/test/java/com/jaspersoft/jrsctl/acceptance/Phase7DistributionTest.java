@@ -258,6 +258,57 @@ class Phase7DistributionTest {
     assertThat(r.stderr()).doesNotContain("Picked up").doesNotContain("NoSuchJrsctlFlag");
   }
 
+  /**
+   * GA review #250, #431: an install unpacked under "Program Files" and a home under a user name
+   * with a space are the normal case on Windows. The launchers must quote every path they build, so
+   * the image is copied to a directory with spaces in its name and run with a home that has one
+   * too.
+   */
+  @Test
+  void launchers_work_from_an_install_and_a_home_whose_paths_contain_spaces(@TempDir Path tmp)
+      throws Exception {
+    assumeImageBuilt();
+    Path spaced = tmp.resolve("Program Files").resolve("jrsctl image");
+    copyTree(image, spaced);
+    if (!WINDOWS) {
+      assertThat(spaced.resolve("bin/jrsctl").toFile().setExecutable(true)).isTrue();
+    }
+    Path home = tmp.resolve("my home");
+
+    Launch version = launch(spaced, home, "--version");
+    assertThat(version.exit()).as("--version\n%s\n%s", version.stdout(), version.stderr()).isZero();
+    assertThat(version.stdout()).contains("jrsctl " + VERSION);
+
+    Launch runs = launch(spaced, home, "runs", "list");
+    assertThat(runs.exit())
+        .as("runs list in a home with a space\n%s\n%s", runs.stdout(), runs.stderr())
+        .isZero();
+    assertThat(home.resolve("state.db")).as("the state went to the home with the space").exists();
+
+    Launch failing = launch(spaced, home, "--no-such-option");
+    assertThat(failing.exit()).as("usage error through the spaced launcher").isEqualTo(1);
+
+    if (WINDOWS) {
+      Launch ps = runPowershellLauncher(spaced.resolve("bin/jrsctl.ps1"), home, "--version");
+      assertThat(ps.exit()).as("ps1 --version\n%s\n%s", ps.stdout(), ps.stderr()).isZero();
+      assertThat(ps.stdout()).contains("jrsctl " + VERSION);
+    }
+  }
+
+  private static void copyTree(Path from, Path to) throws IOException {
+    try (Stream<Path> walk = Files.walk(from)) {
+      for (Path source : (Iterable<Path>) walk::iterator) {
+        Path target = to.resolve(from.relativize(source).toString());
+        if (Files.isDirectory(source)) {
+          Files.createDirectories(target);
+        } else {
+          Files.createDirectories(target.getParent());
+          Files.copy(source, target);
+        }
+      }
+    }
+  }
+
   /** A Linux launcher copied away from its install says so and exits 2, not the shell's 3. */
   @Test
   void launcher_without_its_runtime_exits_2_with_a_message(@TempDir Path tmp) throws Exception {
