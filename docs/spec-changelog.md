@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-16 (the webapp backup always leaves locked files out; ADR-0074)
+
+- §10.2 step 6, §10.4: locked files are always left out of the webapp backup and listed in `<archive>.skipped`; `--skip-locked-files` and `--no-skip-locked-files` are accepted and ignored (the latter with a warning), so the synopsis no longer lists them.
+
 ## Draft 1.2 amendment — 2026-12-14 (release and hotfix signing keys are separate; ADR-0073, GA review #414)
 
 - §11.1: two bundled keys. `jaspersoft-hotfix` is the only built-in signer of hotfix bundles and can be revoked per installation (`keys remove jaspersoft-hotfix --revoke`). `jaspersoft-publisher` signs release archives only and is not in the trusted key ring. Customer keys may not use either name.

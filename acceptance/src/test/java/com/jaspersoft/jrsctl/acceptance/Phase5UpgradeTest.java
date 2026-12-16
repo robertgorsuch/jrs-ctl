@@ -581,16 +581,17 @@ class Phase5UpgradeTest {
         .contains("nothing has changed");
     assertThat(plan.stdout()).doesNotContain("complete file and connection restore");
     // ADR-0045: leaving locked files out of the webapp backup is the default, and the plan says so
-    assertThat(plan.stdout()).contains("--skip-locked-files (the default");
+    assertThat(plan.stdout()).contains("Locked files are always left out");
     assertThat(webapp.resolve(MARKER)).doesNotExist();
     assertThat(webapp.resolve("version.txt")).hasContent("8.2.0");
   }
 
   @Test
   @Order(1)
-  void upgrade_plan_drops_the_locked_files_warning_when_no_skip_locked_files_is_given()
+  void upgrade_always_leaves_locked_files_out_even_when_no_skip_locked_files_is_given()
       throws Exception {
-    Cli.Result strict =
+    // ADR-0074: the opt-out is gone; the old flag is accepted, ignored and says so
+    Cli.Result old =
         jrsctl(
                 "upgrade",
                 "--to",
@@ -600,7 +601,8 @@ class Phase5UpgradeTest {
                 "--no-skip-locked-files",
                 "--plan")
             .assertExit(0);
-    assertThat(strict.stdout()).doesNotContain("--skip-locked-files (the default");
+    assertThat(old.stdout()).contains("Locked files are always left out");
+    assertThat(old.stderr()).contains("--no-skip-locked-files is ignored");
 
     jrsctl(
             "upgrade",
@@ -609,9 +611,8 @@ class Phase5UpgradeTest {
             "--package",
             pkg.toString(),
             "--skip-locked-files",
-            "--no-skip-locked-files",
             "--plan")
-        .assertExit(1);
+        .assertExit(0);
   }
 
   @Test

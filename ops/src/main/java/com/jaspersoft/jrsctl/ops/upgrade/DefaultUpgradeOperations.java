@@ -131,9 +131,9 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
    * archive.
    */
   public static final String SKIP_LOCKED_FILES_WARNING =
-      "--skip-locked-files (the default; --no-skip-locked-files refuses instead): a file under the"
-          + " webapp or the installed buildomatic that opens but cannot be read (one another"
-          + " process holds a lock on) is left out of the webapp backup instead of failing it."
+      "Locked files are always left out (ADR-0074): a file under the webapp or the installed"
+          + " buildomatic that opens but cannot be read (one another process holds a lock on, such"
+          + " as the Bitronix *.tlog files) is left out of the webapp backup instead of failing it."
           + " Each such file is named in the step's output and listed in a .skipped file next to"
           + " the archive, and a restore of that backup will not put it back.";
 

@@ -113,23 +113,23 @@ final class UpgradeCommand implements Callable<Integer> {
               + " with a warning for newdb.")
   boolean migratePasswords;
 
-  // ADR-0045: skipping is the default; the flag stays so 2.4.0 command lines keep working
+  // ADR-0074: locked files are always left out; both flags stay so older command lines keep working
   @Option(
       names = "--skip-locked-files",
       description =
-          "The default since 2.5.0 (ADR-0045): leave a file the webapp backup can open but not"
-              + " read (one another process holds a lock on, typically the running server) out"
-              + " of the archive instead of failing the run. Each file left out is named in the"
-              + " step output and listed in a .skipped file next to the archive; a restore of"
-              + " that backup will not put it back.")
+          "Always on (ADR-0045, ADR-0074), accepted for older command lines: a file the webapp"
+              + " backup can open but not read (one another process holds a lock on, typically"
+              + " the running server, such as the Bitronix *.tlog files) is left out of the"
+              + " archive instead of failing the run. Each file left out is named in the step"
+              + " output and listed in a .skipped file next to the archive; a restore of that"
+              + " backup will not put it back.")
   boolean skipLockedFiles;
 
   @Option(
       names = "--no-skip-locked-files",
       description =
-          "Fail the webapp backup on a file it cannot read instead of leaving it out, so the"
-              + " backup is complete or the run stops. Use it for an in-place upgrade, where the"
-              + " backup is the only copy of the old webapp.")
+          "Ignored, with a warning (ADR-0074): locked files are always left out of the webapp"
+              + " backup. Accepted so command lines written for 2.5.0 to 3.0.0 keep working.")
   boolean noSkipLockedFiles;
 
   @Option(
@@ -204,13 +204,11 @@ final class UpgradeCommand implements Callable<Integer> {
       return ExitCodes.fail(
           out, err, global.json(), ExitCodes.USAGE, "--mode must be newdb or samedb");
     }
-    if (skipLockedFiles && noSkipLockedFiles) {
-      return ExitCodes.fail(
-          out,
-          err,
-          global.json(),
-          ExitCodes.USAGE,
-          "--skip-locked-files and --no-skip-locked-files cannot be given together");
+    if (noSkipLockedFiles) {
+      err.println(
+          "warning: --no-skip-locked-files is ignored: locked files are always left out of the"
+              + " webapp backup and listed in <archive>.skipped (ADR-0074)");
+      err.flush();
     }
     if (parsed == UpgradeOperations.Mode.SAMEDB && !dbBackupConfirmed && !test) {
       return ExitCodes.fail(
@@ -245,7 +243,7 @@ final class UpgradeCommand implements Callable<Integer> {
               keyPassword,
               includeEvents,
               migratePasswords,
-              !noSkipLockedFiles);
+              true);
       Plan planned;
       try {
         DefaultUpgradeOperations ops = new DefaultUpgradeOperations(services);
