@@ -21,7 +21,8 @@ import java.util.Set;
  * SecretRef}s, so an instance never holds an unvalidated string. The tree is immutable; {@link
  * ConfigLoader} builds it and {@link ConfigWriter} serialises it back so that {@code init} output
  * round-trips. There is no {@code console} block: ADR-0038 removed the web console; {@link
- * ConfigLoader} tolerates one still sitting in a 1.x file for this release only.
+ * ConfigLoader} reads past one still sitting in a 1.x file, and every ordinary read then refuses it
+ * until {@code config unset console} removes it.
  */
 public record Config(
     Server server,

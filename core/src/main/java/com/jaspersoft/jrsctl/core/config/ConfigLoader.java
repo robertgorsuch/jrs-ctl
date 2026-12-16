@@ -217,7 +217,8 @@ public final class ConfigLoader {
   /** The refusal every ordinary read makes of a 1.x console entry (#154). */
   private static void refuseConsole(String what) {
     throw new ConfigException(
-        what + " is a jrsctl 1.x web console setting, which jrsctl 2.1 no longer reads (ADR-0038)",
+        what
+            + " is a jrsctl 1.x web console setting, which jrsctl no longer reads (removed in 2.1, ADR-0038)",
         "remove it with: jrsctl config unset console");
   }
 
