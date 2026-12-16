@@ -31,10 +31,11 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Phase A of spec §10.2: doctor, target package verification and the database backup gate, which
- * both modes pass through (ADR-0012). Invariants: none of these steps mutates anything ({@code
- * mutating() == false}); a failing condition is reported from {@code precheck}, so the run ends
- * with exit code 2 and the "nothing changed" outcome; {@code execute} only logs what was verified.
+ * Phase A of spec §10.2: doctor, target package verification and, for {@code samedb} only, the
+ * database backup gate (ADR-0029: a newdb run's own full export is its backup). Invariants: none of
+ * these steps mutates anything ({@code mutating() == false}); a failing condition is reported from
+ * {@code precheck}, so the run ends with exit code 2 and the "nothing changed" outcome; {@code
+ * execute} only logs what was verified.
  */
 final class PreflightSteps {
 

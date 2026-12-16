@@ -1,6 +1,6 @@
 # ADR-0070: how spec §20 "definition of done" is judged for 3.0.0
 
-Status: **proposed**; it takes effect when the maintainer accepts it (and edits any waiver below). Date: 2026-12-13 · Spec: §20 · GA review #237 (X4-1.7), #431
+Status: **accepted** on 2026-12-15 by the maintainer, with the waivers as written below (gate 2 unless a hand run on a JDK-free machine is recorded, gate 3 including `needs-jrs`, gate 5 for the changes since 2.x, gate 6 with the replacement rule). The spec stays "Draft 1.2". Date: 2026-12-13 · Spec: §20 · GA review #237 (X4-1.7), #431
 
 ## Context
 

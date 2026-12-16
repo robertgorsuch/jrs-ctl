@@ -11,8 +11,10 @@ import java.util.Optional;
  * the installation (it may read the target package and the state store); every returned {@link
  * Plan} carries the five phases of spec §10.2 in order ({@code preflight}, {@code backup}, {@code
  * vendor-upgrade}, {@code reconcile}, {@code verify}) for an upgrade, or the single {@code
- * rollback} phase for a rollback; every plan carries the spec §10.1 warning that rollback restores
- * files only, because the vendor script changes the repository database in both modes (ADR-0012).
+ * rollback} phase for a rollback; a samedb plan carries the spec §10.1 warning that rollback
+ * restores files only, because the in-place migration is not undone by an export, and a newdb plan
+ * says that {@code rollback --restore-database} rebuilds the database from the run's export
+ * (ADR-0012, ADR-0029).
  */
 public interface UpgradeOperations {
 

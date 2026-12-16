@@ -114,8 +114,9 @@ cannot be trusted is worse than none. What to do:
 read-only, or the database is damaged. The run stops at once with exit 4 (exit 2 when nothing had
 been mutated yet), says so, and names the `runs recover` command, because nothing further could
 have been recorded. Free the disk or repair the permissions, run `jrsctl doctor`, then recover the
-run as under exit 8. If the database itself is damaged, move it aside, run `jrsctl selfcheck` to
-create a fresh one, and restore the server from the newest `snapshots/<runId>/` by hand; the
+run as under exit 8. If the database itself is damaged, move it aside; the next command that
+opens the state store (`jrsctl doctor`, `jrsctl runs list`) creates a fresh one (`selfcheck` does not
+create it), and restore the server from the newest `snapshots/<runId>/` by hand; the
 journal is gone with the file.
 
 ## "sc.exe stop ... exited 5: Access is denied" and similar

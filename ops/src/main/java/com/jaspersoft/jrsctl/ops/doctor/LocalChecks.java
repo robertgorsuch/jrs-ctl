@@ -662,7 +662,11 @@ final class LocalChecks {
     return ReportItem.fail(
         "runs",
         pending.size() + " pending run(s): " + ids,
-        "run jrsctl runs recover " + pending.get(0).runId() + " --resume or --rollback");
+        "run jrsctl runs recover "
+            + pending.get(0).runId()
+            + " --resume or --rollback, or jrsctl runs abandon "
+            + pending.get(0).runId()
+            + " when neither can work");
   }
 
   /**
