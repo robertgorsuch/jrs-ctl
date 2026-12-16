@@ -246,8 +246,35 @@ class UpgradeStepIdempotencyTest {
 
       assertCompensationConverges(f, plan, "r-ac", "adopt-full-export");
 
-      assertThat(SnapshotSet.of(f.fake.home, "r-ac", f.os).externalExport()).isEmpty();
+      // the whole plan ran, so the vendor script was launched and the record stays (GA review #71)
+      assertThat(SnapshotSet.of(f.fake.home, "r-ac", f.os).externalExport()).isPresent();
       assertThat(export).exists();
+    }
+  }
+
+  /** GA review #71: once the vendor script ran, the restore needs the record to find the export. */
+  @Test
+  void should_keep_the_adopted_export_record_when_the_vendor_upgrade_was_launched()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path export = f.fakeExport("earlier.zip");
+      Plan plan = f.ops().planUpgrade(newdb(f).withExistingExport(export));
+      Context ctx = start(f, plan, "r-ak");
+      Idempotency.runUpTo(plan, ctx, "adopt-full-export", f.events::add);
+      SnapshotSet set = SnapshotSet.of(f.fake.home, "r-ak", f.os);
+      Step step = Idempotency.step(plan, "adopt-full-export");
+      Idempotency.compensateOk(step, ctx, f.events::add);
+      assertThat(set.externalExport()).isEmpty();
+
+      Idempotency.executeOk(step, ctx, f.events::add);
+      Files.writeString(set.vendorStarted(), "js-upgrade-newdb\n", StandardCharsets.UTF_8);
+
+      StepResult result =
+          Idempotency.step(plan, "adopt-full-export").compensate(ctx, f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Ok.class);
+      assertThat(set.externalExport()).isPresent();
+      assertThat(set.resolveFullExport()).isEqualTo(export);
     }
   }
 
@@ -415,6 +442,41 @@ class UpgradeStepIdempotencyTest {
   }
 
   /**
+   * GA review #80: once js-ant ran the database may be dropped or half built; a compensation would
+   * restart the server over it, so the failure is fatal for both database steps.
+   */
+  @Test
+  void should_fail_fatally_when_the_database_rebuild_or_reimport_fails() throws Exception {
+    for (String stepId : List.of("rebuild-database", "reimport-full-export")) {
+      try (UpgradeFixture f = UpgradeFixture.create(tmp.resolve(stepId))) {
+        Plan rollback = databaseRollback(f, "r-up-80");
+        Context ctx = start(f, rollback, "r-rb-80");
+        for (Step s : rollback.steps()) {
+          if (s.id().equals(stepId)) {
+            break;
+          }
+          Idempotency.executeOk(s, ctx, f.events::add);
+        }
+        String script = stepId.equals("rebuild-database") ? "js-ant" : "js-import";
+        Path buildomatic = f.installDir.resolve("buildomatic");
+        // overwritten in place, so the shell script keeps its executable bit
+        Files.writeString(
+            buildomatic.resolve(script + ".bat"),
+            "@echo off\r\necho BUILD FAILED\r\nexit /b 1\r\n");
+        Files.writeString(
+            buildomatic.resolve(script + ".sh"), "#!/bin/sh\necho BUILD FAILED\nexit 1\n");
+
+        StepResult result = Idempotency.step(rollback, stepId).execute(ctx, f.events::add);
+
+        assertThat(result).as(stepId).isInstanceOf(StepResult.Failed.class);
+        assertThat(((StepResult.Failed) result).failure())
+            .as(stepId)
+            .isInstanceOf(StepFailure.Fatal.class);
+      }
+    }
+  }
+
+  /**
    * Review finding 3 (2026-10-29): the upgrade takes the edition from the server identity and falls
    * back to the webapp name only when the identity is unknown; the rollback looked at the name
    * alone, so a Pro server deployed as {@code jasperserver} had its database rebuilt with the CE
@@ -456,6 +518,36 @@ class UpgradeStepIdempotencyTest {
 
       assertThat(result).isInstanceOf(CheckResult.Fail.class);
       assertThat(((CheckResult.Fail) result).message()).contains(export.getFileName().toString());
+    }
+  }
+
+  /**
+   * GA review #78: the events import runs after the vendor script changed the database; its failure
+   * is a warning, not a rollback that would put the old files back over the upgraded database.
+   */
+  @Test
+  void should_warn_and_keep_the_upgrade_when_import_events_fails() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Plan plan = f.ops().planUpgrade(newdb(f).withIncludeEvents(true));
+      Context ctx = start(f, plan, "r-ev-fail");
+      for (Step s : plan.steps()) {
+        if (s.id().equals("import-events")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+      Path buildomatic = f.packageDir.resolve("buildomatic");
+      // overwritten in place, so the shell script keeps its executable bit
+      Files.writeString(
+          buildomatic.resolve("js-import.bat"), "@echo off\r\necho BUILD FAILED\r\nexit /b 1\r\n");
+      Files.writeString(
+          buildomatic.resolve("js-import.sh"), "#!/bin/sh\necho BUILD FAILED\nexit 1\n");
+
+      StepResult result = Idempotency.step(plan, "import-events").execute(ctx, f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Ok.class);
+      assertThat(f.logs())
+          .anyMatch(m -> m.contains("import-events did not complete") && m.contains("kept"));
     }
   }
 
@@ -543,6 +635,40 @@ class UpgradeStepIdempotencyTest {
       Idempotency.executeOk(Idempotency.step(plan, "full-export"), ctx, f.events::add);
 
       PointB.verifyArchive(export, f.sha(export));
+    }
+  }
+
+  /**
+   * GA review #81: keystore.init.properties names .jrsks and .jrsksp separately (ks, ksp), so they
+   * may sit in different directories; the backup and the restore must take both.
+   */
+  @Test
+  void should_back_up_and_restore_a_keystore_whose_password_file_is_elsewhere() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path ksp = tmp.resolve("other-home").resolve(".jrsksp");
+      UpgradeFixture.write(ksp, "keystore-properties-elsewhere");
+      Files.delete(f.keystoreDir.resolve(".jrsksp"));
+      f.fake.adapter.keystore =
+          new KeystoreInfo(
+              true,
+              Optional.of(f.keystoreDir.resolve(".jrsks")),
+              Optional.of(ksp),
+              Optional.of("abc"),
+              Optional.empty());
+      assertThat(f.run(f.ops().planUpgrade(newdb(f)), "r-up-81", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      UpgradeFixture.write(f.keystoreDir.resolve(".jrsks"), "changed");
+      UpgradeFixture.write(ksp, "changed");
+
+      assertThat(
+              f.run(
+                  f.ops().planRollback("r-up-81", RollbackPoint.B), "r-rb-81", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+
+      assertThat(UpgradeFixture.read(f.keystoreDir.resolve(".jrsks"))).isEqualTo("keystore-bytes");
+      assertThat(UpgradeFixture.read(ksp)).isEqualTo("keystore-properties-elsewhere");
     }
   }
 
@@ -681,6 +807,80 @@ class UpgradeStepIdempotencyTest {
   }
 
   /**
+   * GA review #79: the database restore re-imports an adopted export with the key alias and key
+   * password the upgrade adopted it with; the record holds the reference, never the password.
+   */
+  @Test
+  void should_reimport_an_adopted_export_with_its_key_alias_and_key_password() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      String password = f.fake.env.get("JRS_PASSWORD");
+      Path export = f.fakeExport("earlier.zip");
+      Plan plan =
+          f.ops()
+              .planUpgrade(
+                  newdb(f)
+                      .withExistingExport(export)
+                      .withKeyAlias("sharedKey")
+                      .withKeyPassword(SecretRef.parse("env:JRS_PASSWORD")));
+      assertThat(f.run(plan, "r-up-79", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      SnapshotSet set = SnapshotSet.of(f.fake.home, "r-up-79", f.os);
+      assertThat(UpgradeFixture.read(set.externalRecord()))
+          .contains("keyAlias=sharedKey")
+          .contains("keyPasswordRef=env:JRS_PASSWORD")
+          .doesNotContain(password);
+
+      Plan rollback = f.ops().planRollback("r-up-79", new RollbackOptions(RollbackPoint.B, true));
+      Context ctx = start(f, rollback, "r-rb-79");
+      Idempotency.runUpTo(rollback, ctx, "reimport-full-export", f.events::add);
+
+      String vendorLog = f.vendorLogText();
+      String importLine =
+          vendorLog.lines().filter(l -> l.contains("js-import")).reduce((a, b) -> b).orElseThrow();
+      assertThat(importLine).contains("--keyalias sharedKey").contains("--keypass");
+      assertThat(f.logs()).noneMatch(m -> m.contains(password));
+    }
+  }
+
+  /** GA review #79: an unresolvable key password stops the restore before the database drops. */
+  @Test
+  void should_fail_rebuild_database_precheck_when_the_key_password_cannot_be_resolved()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path export = f.fakeExport("earlier.zip");
+      Plan plan =
+          f.ops()
+              .planUpgrade(
+                  newdb(f)
+                      .withExistingExport(export)
+                      .withKeyAlias("sharedKey")
+                      .withKeyPassword(SecretRef.parse("env:JRS_PASSWORD")));
+      assertThat(f.run(plan, "r-up-79u", RunOptions.DEFAULT))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      SnapshotSet set = SnapshotSet.of(f.fake.home, "r-up-79u", f.os);
+      Files.writeString(
+          set.externalRecord(),
+          UpgradeFixture.read(set.externalRecord())
+              .replace("env:JRS_PASSWORD", "env:JRSCTL_TEST_UNSET_79"),
+          StandardCharsets.UTF_8);
+      Plan rollback = f.ops().planRollback("r-up-79u", new RollbackOptions(RollbackPoint.B, true));
+      Context ctx = start(f, rollback, "r-rb-79u");
+      for (Step s : rollback.steps()) {
+        if (s.id().equals("rebuild-database")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+
+      CheckResult pre = Idempotency.step(rollback, "rebuild-database").precheck(ctx);
+
+      assertThat(pre).isInstanceOf(CheckResult.Fail.class);
+      assertThat(((CheckResult.Fail) pre).message()).contains("env:JRSCTL_TEST_UNSET_79");
+    }
+  }
+
+  /**
    * Review §1.4: buildomatic finds the keystore through {@code keystore.init.properties}; a fresh
    * target package has none, and the vendor scripts then create a new keystore (setup.xml {@code
    * create-ks}) and the repository's passwords become undecryptable.
@@ -782,6 +982,33 @@ class UpgradeStepIdempotencyTest {
   }
 
   /**
+   * GA review #77: a cache that cannot be emptied (a read-only file on Windows, here) is a warning;
+   * the finished vendor upgrade is not rolled back over it.
+   */
+  @Test
+  @EnabledOnOs(OS.WINDOWS)
+  void should_warn_and_go_on_when_clear_tomcat_caches_cannot_delete_a_file() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path held = f.tomcatDir.resolve("temp").resolve("held.tmp");
+      UpgradeFixture.write(held, "open");
+      Plan plan = f.ops().planUpgrade(newdb(f));
+      Context ctx = start(f, plan, "r-ctc-held");
+      Step step = Idempotency.step(plan, "clear-tomcat-caches");
+      // a read-only file cannot be deleted on Windows; the attribute is cleared again for cleanup
+      Files.setAttribute(held, "dos:readonly", true);
+      StepResult result;
+      try {
+        result = step.execute(ctx, f.events::add);
+      } finally {
+        Files.setAttribute(held, "dos:readonly", false);
+      }
+
+      assertThat(result).isInstanceOf(StepResult.Ok.class);
+      assertThat(f.logs()).anyMatch(m -> m.contains("cannot empty") && m.contains("by hand"));
+    }
+  }
+
+  /**
    * Upgrade guide 10.1 p.34: clear {@code <tomcat>/work} and {@code <tomcat>/temp} before starting.
    */
   @Test
@@ -861,6 +1088,51 @@ class UpgradeStepIdempotencyTest {
       Idempotency.compensateOk(step, ctx);
       assertThat(copied).doesNotExist();
       assertThat(f.webappDir.resolve("version.txt")).exists();
+    }
+  }
+
+  /** GA review #75: a running target Tomcat would deploy a half-written copy. */
+  @Test
+  void should_refuse_copy_webapp_to_tomcat_when_the_target_tomcat_is_running() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      Plan plan = f.ops().planUpgrade(UpgradePlanTest.withNewTomcat(f));
+      Context ctx = start(f, plan, "r-cw-run");
+      for (Step s : plan.steps()) {
+        if (s.id().equals("copy-webapp-to-tomcat")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+      Step step = Idempotency.step(plan, "copy-webapp-to-tomcat");
+      f.fake.platform.serviceState = ServiceController.State.RUNNING;
+
+      CheckResult pre = step.precheck(ctx);
+
+      assertThat(pre).isInstanceOf(CheckResult.Fail.class);
+      assertThat(pre.toString()).contains(f.newTomcatDir.toAbsolutePath().normalize().toString());
+      assertThat(f.newTomcatDir.resolve("webapps").resolve("jasperserver-pro")).doesNotExist();
+    }
+  }
+
+  /** GA review #76: exit 0 without Ant's BUILD SUCCESSFUL is not a finished upgrade. */
+  @Test
+  void should_fail_run_vendor_upgrade_when_the_script_exits_zero_without_build_successful()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      UpgradeFixture.write(f.packageDir.resolve(UpgradeFixture.SILENT_SUCCESS), "");
+      Plan plan = f.ops().planUpgrade(newdb(f));
+      Context ctx = start(f, plan, "r-vu-silent");
+      for (Step s : plan.steps()) {
+        if (s.id().equals("run-vendor-upgrade")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+
+      StepResult result = Idempotency.step(plan, "run-vendor-upgrade").execute(ctx, f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Failed.class);
+      assertThat(result.toString()).contains("without Ant's BUILD SUCCESSFUL");
     }
   }
 

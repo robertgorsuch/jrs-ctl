@@ -6,6 +6,7 @@ import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.EventSink;
 import com.jaspersoft.jrsctl.core.platform.DiskSpace;
+import com.jaspersoft.jrsctl.core.platform.Durability;
 import com.jaspersoft.jrsctl.core.snapshot.Snapshot;
 import com.jaspersoft.jrsctl.core.state.SnapshotRecord;
 import com.jaspersoft.jrsctl.jrs.api.ExportRequest;
@@ -53,8 +54,10 @@ final class BackupSteps {
    * {@code record-upgrade} and the rollback plan find it, without copying a file that may not fit
    * under the home (field test 2, U3). Invariants: the archive itself is never written to; the
    * precheck refuses a file that is not a JasperReports Server export (no {@code index.xml});
-   * re-execution rewrites the same record; compensation removes it; the hash recorded here is
-   * checked again right before the vendor run.
+   * re-execution rewrites the same record; compensation removes it until the vendor script has been
+   * launched and keeps it from then on, because {@code rollback --restore-database} rebuilds the
+   * repository from that export (GA review #71); the hash recorded here is checked again right
+   * before the vendor run.
    */
   static final class AdoptFullExport implements Step {
     private final UpgradeRuntime rt;
@@ -121,7 +124,14 @@ final class BackupSteps {
         String sha = rt.files().sha256(export());
         Files.createDirectories(set.dir());
         Files.writeString(
-            set.externalRecord(), export() + "\n" + sha + "\n", StandardCharsets.UTF_8);
+            set.externalRecord(),
+            new SnapshotSet.ExternalExport(
+                    export(), sha, in.options().keyAlias(), in.options().keyPassword())
+                .render(),
+            StandardCharsets.UTF_8);
+        // GA review #82: the record is how the vendor run and the rollback find the export
+        Durability.sync(set.externalRecord());
+        Durability.syncDirectory(set.dir());
         Logs.info(rt, ctx, out, this, "adopted " + export() + " (sha256 " + sha + ")");
         return StepResult.ok();
       } catch (IOException e) {
@@ -140,8 +150,20 @@ final class BackupSteps {
 
     @Override
     public StepResult compensate(Context ctx, EventSink out) {
+      SnapshotSet set = in.snapshots(ctx);
+      if (Files.exists(set.vendorStarted())) {
+        Logs.info(
+            rt,
+            ctx,
+            out,
+            this,
+            "the vendor upgrade was launched, so the record of "
+                + export()
+                + " is kept for rollback --restore-database");
+        return StepResult.ok();
+      }
       try {
-        Files.deleteIfExists(in.snapshots(ctx).externalRecord());
+        Files.deleteIfExists(set.externalRecord());
         return StepResult.ok();
       } catch (IOException e) {
         return Failures.recoverable(
@@ -382,7 +404,11 @@ final class BackupSteps {
               "js-export exited 0 but wrote no archive at " + part,
               VendorTools.outputHint("js-export") + ", then run again");
         }
-        Files.move(part, output, StandardCopyOption.REPLACE_EXISTING);
+        // GA review #82: newdb drops the database right after this, so the export must be on
+        // stable storage before it is published under its final name
+        Durability.sync(part);
+        Durability.move(part, output, StandardCopyOption.REPLACE_EXISTING);
+        Durability.syncDirectory(output.toAbsolutePath().getParent());
         PointB.writeSha(output, rt.files().sha256(output));
         Logs.info(rt, ctx, out, this, "exported " + size + " bytes to " + output);
         return StepResult.ok();
@@ -459,7 +485,18 @@ final class BackupSteps {
       List<Path> files = new ArrayList<>();
       files.add(info.keystoreFile().get());
       info.propertiesFile().ifPresent(files::add);
-      Path base = info.keystoreFile().get().toAbsolutePath().getParent();
+      // GA review #81: .jrsks and .jrsksp may live in different directories (keystore.init's ks
+      // and ksp name each one), so the snapshot is based on their deepest common ancestor
+      Optional<Path> common =
+          HotfixPaths.commonAncestor(
+              files.stream().map(f -> f.toAbsolutePath().normalize().getParent()).toList());
+      if (common.isEmpty()) {
+        return Failures.recoverable(
+            "cannot snapshot the keystore: " + files + " share no root directory",
+            "keep the keystore and its password file on the same volume (keystore.init.properties"
+                + " ks and ksp)");
+      }
+      Path base = common.get();
       try {
         Snapshot snapshot =
             rt.snapshots().create(ctx.runId(), SnapshotSet.KEYSTORE_STEP, files, base);

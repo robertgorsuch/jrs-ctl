@@ -368,6 +368,8 @@ class Phase5UpgradeTest {
             + target
             + "\" >nul\r\n"
             + "if errorlevel 1 exit /b 1\r\n"
+            // GA review #76: Ant ends a successful build with this banner, and jrsctl needs it
+            + "echo BUILD SUCCESSFUL\r\n"
             + "exit /b 0\r\n");
     write(
         buildomatic.resolve("js-ant.sh"),
@@ -388,6 +390,7 @@ class Phase5UpgradeTest {
             + "/.\" \""
             + target
             + "/\" || exit 1\n"
+            + "echo BUILD SUCCESSFUL\n"
             + "exit 0\n");
     // The wrappers a real package ships, with the vendor's argument contract (ADR-0012):
     // js-upgrade-newdb refuses to run without an existing export file.

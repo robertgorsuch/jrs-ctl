@@ -111,9 +111,22 @@ final class PostUpgradeSteps {
             removed++;
           }
         } catch (IOException e) {
-          return Failures.recoverable(
-              "cannot empty " + dir + ": " + e.getMessage(),
-              "stop anything holding files there and run again, or empty it by hand");
+          // GA review #77: the vendor upgrade has finished by now; a cache that cannot be emptied
+          // is not a reason to undo it, so this is a warning with the remedy, not a failure
+          Logs.warn(
+              rt,
+              ctx,
+              out,
+              this,
+              "cannot empty "
+                  + dir
+                  + " ("
+                  + e.getMessage()
+                  + ", after "
+                  + removed
+                  + " entries); stop the server and empty it by hand, or stale compiled pages"
+                  + " from the old version may be served");
+          continue;
         }
         Logs.info(rt, ctx, out, this, "emptied " + dir + " (" + removed + " entries)");
       }
@@ -126,10 +139,11 @@ final class PostUpgradeSteps {
         if (Files.isDirectory(dir)) {
           try (Stream<Path> children = Files.list(dir)) {
             if (children.findAny().isPresent()) {
-              return CheckResult.fail(dir + " is not empty", "empty it by hand");
+              return CheckResult.warn(
+                  dir + " is not empty; stop the server and empty it by hand (GA review #77)");
             }
           } catch (IOException e) {
-            return CheckResult.fail("cannot list " + dir + ": " + e.getMessage(), "run again");
+            return CheckResult.warn("cannot list " + dir + ": " + e.getMessage());
           }
         }
       }

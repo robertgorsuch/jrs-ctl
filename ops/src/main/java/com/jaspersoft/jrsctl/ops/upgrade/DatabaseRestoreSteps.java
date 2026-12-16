@@ -9,7 +9,9 @@ import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.EventSink;
+import com.jaspersoft.jrsctl.core.secrets.Secret;
 import com.jaspersoft.jrsctl.core.secrets.SecretException;
+import com.jaspersoft.jrsctl.core.secrets.SecretRef;
 import com.jaspersoft.jrsctl.jrs.api.BrokenDependencies;
 import com.jaspersoft.jrsctl.jrs.api.ImportRequest;
 import com.jaspersoft.jrsctl.jrs.vendor.Buildomatic;
@@ -103,6 +105,23 @@ final class DatabaseRestoreSteps {
       this.in = Objects.requireNonNull(in, "in");
     }
 
+    /** The adopted export's record, when the upgrade adopted one; empty when unreadable too. */
+    Optional<SnapshotSet.ExternalExport> adopted() {
+      try {
+        return in.set().externalExport();
+      } catch (IOException e) {
+        return Optional.empty();
+      }
+    }
+
+    /**
+     * A failure after the database was touched: not compensated, so the stopped server is not
+     * started over it (GA review #80); the point-B export is the backup the operator needs.
+     */
+    StepResult fatal(String cause, String nextAction) {
+      return Failures.fatal(cause, nextAction, List.of(), List.of(in.set().resolveFullExport()));
+    }
+
     @Override
     public String phase() {
       return Phases.ROLLBACK;
@@ -179,6 +198,20 @@ final class DatabaseRestoreSteps {
       }
       try {
         Optional<SnapshotSet.ExternalExport> external = in.set().externalExport();
+        // GA review #79: the key password must resolve before the database is dropped
+        Optional<SecretRef> keyPassword = external.flatMap(SnapshotSet.ExternalExport::keyPassword);
+        if (keyPassword.isPresent()) {
+          try (Secret ignored = rt.services().secrets().resolve(keyPassword.get())) {
+            // resolvable; the value is read again by reimport-full-export
+          } catch (SecretException e) {
+            return CheckResult.fail(
+                "cannot resolve the key password "
+                    + keyPassword.get().render()
+                    + " the export was adopted with: "
+                    + e.getMessage(),
+                "fix " + keyPassword.get().render() + " before the database is rebuilt");
+          }
+        }
         if (external.isPresent()) {
           if (!rt.files().sha256(external.get().path()).equals(external.get().sha256())) {
             return CheckResult.fail(
@@ -292,6 +325,7 @@ final class DatabaseRestoreSteps {
         return StepResult.ok();
       }
       Buildomatic b = buildomatic().orElseThrow();
+      boolean first = true;
       for (String step : List.of(DROP_TARGET, CREATE_TARGET, target())) {
         VendorRun run =
             rt.tools()
@@ -302,10 +336,11 @@ final class DatabaseRestoreSteps {
                     rt.config().vendor().sourceToolsJavaHome(),
                     out,
                     Logs.scope(ctx, this));
-        Optional<StepResult> failure = judge(run, step);
+        Optional<StepResult> failure = judge(run, step, first);
         if (failure.isPresent()) {
           return failure.get();
         }
+        first = false;
       }
       return done(
           ctx,
@@ -314,30 +349,41 @@ final class DatabaseRestoreSteps {
               + String.join(" ", DROP_TARGET, CREATE_TARGET, target()));
     }
 
-    private Optional<StepResult> judge(VendorRun run, String step) {
+    /**
+     * GA review #80: once a js-ant target has run, the database may be dropped or half built, and a
+     * compensation would restart the server over it; such a failure is fatal and the operator
+     * finishes the rollback. Only a first command that never started leaves the database as it was.
+     */
+    private Optional<StepResult> judge(VendorRun run, String step, boolean first) {
       return switch (run) {
         case VendorRun.Completed c ->
             c.ok() && c.reported() == VendorRun.Reported.SUCCEEDED
                 ? Optional.empty()
                 : Optional.of(
-                    Failures.recoverable(
+                    fatal(
                         "js-ant " + step + " " + c.summary() + ": " + String.join(" | ", c.tail()),
                         "read the buildomatic log under "
                             + in.installedBuildomatic()
                             + "; the database may be dropped or half initialised, so restore it"
                             + " from your own backup or re-run the rollback once the cause is"
-                            + " fixed"));
+                            + " fixed; the server stays stopped"));
         case VendorRun.TimedOut t ->
             Optional.of(
-                Failures.recoverable(
+                fatal(
                     "js-ant "
                         + step
                         + " did not finish within "
                         + t.timeout().toMinutes()
                         + " minutes",
-                    "check for a hung buildomatic process before re-running the rollback"));
+                    "check for a hung buildomatic process before re-running the rollback; the"
+                        + " server stays stopped"));
         case VendorRun.NotStarted n ->
-            Optional.of(Failures.recoverable(n.reason(), n.remediation()));
+            Optional.of(
+                first
+                    ? Failures.recoverable(n.reason(), n.remediation())
+                    : fatal(
+                        n.reason() + " after js-ant " + DROP_TARGET + " ran",
+                        n.remediation() + "; the database is dropped, so re-run the rollback"));
       };
     }
   }
@@ -379,7 +425,10 @@ final class DatabaseRestoreSteps {
           false,
           Optional.empty(),
           Optional.empty(),
-          BrokenDependencies.FAIL);
+          BrokenDependencies.FAIL,
+          adopted().flatMap(SnapshotSet.ExternalExport::keyAlias),
+          Optional.empty(),
+          false);
     }
 
     @Override
@@ -394,20 +443,43 @@ final class DatabaseRestoreSteps {
         return StepResult.ok();
       }
       Buildomatic b = buildomatic().orElseThrow();
-      VendorRun run =
-          rt.tools()
-              .importArchive(
-                  b,
-                  request(),
-                  Optional.empty(),
-                  rt.config().vendor().sourceToolsJavaHome(),
-                  out,
-                  Logs.scope(ctx, this));
+      // GA review #79: an adopted export encrypted with its own key is imported with the alias and
+      // key password the upgrade adopted it with; the password is resolved here, never stored
+      Optional<SecretRef> keyPassword = adopted().flatMap(SnapshotSet.ExternalExport::keyPassword);
+      Optional<Secret> keypass = Optional.empty();
+      VendorRun run;
+      try {
+        if (keyPassword.isPresent()) {
+          keypass = Optional.of(rt.services().secrets().resolve(keyPassword.get()));
+        }
+        run =
+            rt.tools()
+                .importArchive(
+                    b,
+                    request(),
+                    Optional.empty(),
+                    keypass,
+                    rt.config().vendor().sourceToolsJavaHome(),
+                    out,
+                    Logs.scope(ctx, this));
+      } catch (SecretException e) {
+        return fatal(
+            "cannot resolve the key password "
+                + keyPassword.orElseThrow().render()
+                + ": "
+                + e.getMessage()
+                + "; the database was rebuilt empty",
+            "fix " + keyPassword.orElseThrow().render() + ", then re-run the rollback");
+      } finally {
+        keypass.ifPresent(Secret::close);
+      }
       return switch (run) {
+          // GA review #80: the database was rebuilt empty by the previous step, so any failure here
+          // leaves the server stopped instead of restarting it over a database without content
         case VendorRun.Completed c ->
             c.processed() && c.reported() == VendorRun.Reported.SUCCEEDED
                 ? done(ctx, out, "point-B export re-imported into the rebuilt database")
-                : Failures.recoverable(
+                : fatal(
                     "js-import "
                         + c.summary()
                         + ", so the export may not have been re-imported: "
@@ -416,10 +488,13 @@ final class DatabaseRestoreSteps {
                         + "; the database holds whatever the import got to,"
                         + " and re-running the rollback repeats the import with --update");
         case VendorRun.TimedOut t ->
-            Failures.recoverable(
+            fatal(
                 "js-import did not finish within " + t.timeout().toMinutes() + " minutes",
                 "check for a hung buildomatic process before re-running the rollback");
-        case VendorRun.NotStarted n -> Failures.recoverable(n.reason(), n.remediation());
+        case VendorRun.NotStarted n ->
+            fatal(
+                n.reason() + "; the database was rebuilt empty",
+                n.remediation() + ", then re-run the rollback");
       };
     }
   }

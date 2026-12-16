@@ -5,6 +5,7 @@ import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.EventSink;
+import com.jaspersoft.jrsctl.core.platform.ServiceController;
 import com.jaspersoft.jrsctl.core.platform.Trees;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -12,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -83,6 +85,18 @@ final class TomcatSteps {
       if (!Files.isDirectory(webapps)) {
         return CheckResult.fail(
             webapps + " does not exist", "point --tomcat-dir at an unpacked Apache Tomcat");
+      }
+      // GA review #75: a running target Tomcat would deploy the copy half-written and hold its
+      // jars open while the vendor script rewrites them; jrsctl never stops a Tomcat it was not
+      // asked to manage, so it refuses instead
+      ServiceController.State state =
+          new HostTomcatServiceRuntime(rt, in.hostTomcatDir()).controller().state();
+      if (state == ServiceController.State.RUNNING
+          || state == ServiceController.State.STARTING
+          || state == ServiceController.State.STOPPING) {
+        return CheckResult.fail(
+            "the Tomcat in " + in.hostTomcatDir() + " is " + state.name().toLowerCase(Locale.ROOT),
+            "stop that Tomcat and run again; the upgrade starts it once the webapp is in place");
       }
       if (Files.exists(target()) && !Files.isRegularFile(marker(ctx))) {
         return CheckResult.fail(

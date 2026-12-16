@@ -65,6 +65,57 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (customization reapply works across drives; GA review #84)
+
+- §10 reconcile: the snapshot `plan-customization-reapply` takes before it overwrites files is based on the configured base when every file lies under it, else on the deepest directory the re-applied files share. It was widened to include the configured base, which with `--tomcat-dir` on another Windows drive shares no root with the new Tomcat, so the reapply failed.
+
+## Draft 1.2 amendment — 2026-12-16 (point-B artefacts are forced to disk; GA review #82)
+
+- §6.5, §10.2: the point-B full export, the webapp and buildomatic archives, their `.sha256` files and the adopted-export record are forced to stable storage before they are published (`Durability.sync`, then the rename through `Durability.move` and `syncDirectory`). A power cut after newdb dropped the database could otherwise leave no usable backup.
+
+## Draft 1.2 amendment — 2026-12-16 (backup-keystore takes ks and ksp from different directories; GA review #81)
+
+- §10.2 point B: `backup-keystore` bases its snapshot on the deepest common directory of `.jrsks` and `.jrsksp` instead of the keystore's own directory, so a layout where `keystore.init.properties` puts them apart is backed up and restored; files on different roots are refused with a message naming both.
+
+## Draft 1.2 amendment — 2026-12-16 (the database restore uses the adopted export's key; GA review #79)
+
+- §10: `adopt-full-export` records the `--key-alias` and the `--key-password-ref` reference with the export (never the password), and `reimport-full-export` passes them to `js-import` as `--keyalias` and `--keypass`; the database steps' precheck resolves the reference before the database is dropped. Without them an export encrypted with its own key failed to import on restore. A record written by an earlier version has neither and is read as before.
+
+## Draft 1.2 amendment — 2026-12-16 (a failed database rebuild is fatal; GA review #80)
+
+- §10: `rebuild-database` and `reimport-full-export` return a fatal failure once a buildomatic command has run. They returned a recoverable one, so the Runner compensated the restore, restarted the upgraded server over a dropped or half-built database and exited 3; now the server stays stopped and the run exits 4 naming the point-B export.
+
+## Draft 1.2 amendment — 2026-12-16 (copy-webapp-to-tomcat refuses a running target; GA review #75)
+
+- §10 step 9b: `copy-webapp-to-tomcat` fails its precheck while the `--tomcat-dir` Tomcat is running, starting or stopping, instead of copying into a live server that would deploy half-written files.
+
+## Draft 1.2 amendment — 2026-12-16 (a side-by-side database restore stops the old Tomcat; GA review #74)
+
+- §10: `upgrade rollback --restore-database` of a run into a new Tomcat stops only the new Tomcat, so an old installation started again kept running while `init-js-db` dropped its database. The plan now adds `stop-restored-service` for the Tomcat it restores.
+
+## Draft 1.2 amendment — 2026-12-16 (hotfix preflight judges the files at run time; GA review #73)
+
+- §5.3 step 3: `Preflight` refuses an `add` only when the path existed at plan time and still exists when the step runs, and a `replace` also when the path has gone by then. `upgrade --reapply-hotfixes` plans each apply against the old webapp, where the hotfix's added files exist, and runs it after the vendor upgrade has removed them, so the plan-time state refused every hotfix that adds a file.
+
+## Draft 1.2 amendment — 2026-12-16 (--reapply-hotfixes is refused with --tomcat-dir; GA review #72)
+
+- §10: `upgrade --reapply-hotfixes --tomcat-dir` exits 6 at plan time. The embedded hotfix plans write to the configured installation, so the new Tomcat lacked the hotfixes recorded as re-applied and the old installation kept as fallback was changed.
+
+## Draft 1.2 amendment — 2026-12-16 (the adopted-export record outlives a rollback; GA review #71)
+
+- §10: `adopt-full-export`'s compensation keeps the record of the operator's export once `vendor-upgrade.started` exists, so `rollback --restore-database` still finds the export it must rebuild from; before the launch it removes the record as before.
+
+## Draft 1.2 amendment — 2026-12-16 (the vendor upgrade needs Ant's BUILD SUCCESSFUL; GA review #76)
+
+- §7.4, §10: `run-vendor-upgrade` counts as finished only when the script printed Ant's `BUILD SUCCESSFUL`; the wrappers exit 0 whatever Ant did, so an exit 0 without the banner is a failure that rolls back to point B.
+
+## Draft 1.2 amendment — 2026-12-16 (events import and password migration are best effort; GA review #78)
+
+- §10: `import-events` and `migrate-passwords` run after the vendor script has changed the database; a failure is now a warning naming what to run by hand, and the upgrade is kept, instead of a rollback that put the old files back over the upgraded database.
+
+## Draft 1.2 amendment — 2026-12-16 (clear-tomcat-caches is best effort; GA review #77)
+
+- §10: `clear-tomcat-caches` runs after the vendor upgrade has finished; a file it cannot delete is now a warning naming the folder to empty by hand, and its postcheck warns instead of failing, so a cache-clean error no longer rolls back a completed upgrade.
 
 ## Draft 1.2 amendment — 2026-12-16 (Jackson datatype modules in the approved list; GA review #292)
 

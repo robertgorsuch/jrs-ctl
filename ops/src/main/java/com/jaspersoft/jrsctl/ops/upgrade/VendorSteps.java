@@ -801,7 +801,11 @@ final class VendorSteps {
         run = rt.tools().ant(b, antTarget(), antArgs, javaHome, out, Logs.scope(ctx, this));
       }
       return switch (run) {
-        case VendorRun.Completed c -> c.ok() ? done(ctx, out) : failed(ctx, c);
+          // GA review #76: the wrappers exit 0 whatever Ant did, so success needs Ant's own banner
+        case VendorRun.Completed c ->
+            c.ok() && c.reported() == VendorRun.Reported.SUCCEEDED
+                ? done(ctx, out)
+                : c.ok() ? silent(ctx, c) : failed(ctx, c);
         case VendorRun.TimedOut t ->
             Failures.recoverable(
                 "vendor upgrade did not finish within " + t.timeout().toMinutes() + " minutes",
@@ -903,6 +907,16 @@ final class VendorSteps {
       }
       Logs.info(rt, ctx, out, this, "vendor upgrade finished");
       return StepResult.ok();
+    }
+
+    /** Exit 0 without {@code BUILD SUCCESSFUL}: nothing says the upgrade ran to its end. */
+    private StepResult silent(Context ctx, VendorRun.Completed c) {
+      return Failures.recoverable(
+          "vendor upgrade exited 0 without Ant's BUILD SUCCESSFUL, so it may not have finished: "
+              + String.join(" | ", c.tail()),
+          "read the buildomatic log; the run is rolled back to point B",
+          List.of(in.webappDir()),
+          List.of(in.snapshots(ctx).dir()));
     }
 
     private StepResult failed(Context ctx, VendorRun.Completed c) {

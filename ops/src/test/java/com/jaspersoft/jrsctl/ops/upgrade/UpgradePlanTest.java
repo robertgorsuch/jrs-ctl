@@ -360,6 +360,26 @@ class UpgradePlanTest {
     }
   }
 
+  /** GA review #72: the hotfix runtime would write to the old installation, not the new Tomcat. */
+  @Test
+  void should_refuse_reapply_hotfixes_when_tomcat_dir_is_given() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      UpgradeOptions both =
+          new UpgradeOptions(
+              UpgradeFixture.NEW_VERSION,
+              f.packageDir,
+              Mode.NEWDB,
+              true,
+              true,
+              java.util.Optional.of(f.newTomcatDir));
+
+      assertThatThrownBy(() -> f.ops().planUpgrade(both))
+          .isInstanceOf(UpgradeException.class)
+          .hasMessageContaining("--reapply-hotfixes cannot be combined with --tomcat-dir")
+          .satisfies(e -> assertThat(((UpgradeException) e).exitCode()).isEqualTo(6));
+    }
+  }
+
   @Test
   void should_refuse_restore_database_for_a_samedb_run() throws Exception {
     try (UpgradeFixture f = UpgradeFixture.create(tmp)) {

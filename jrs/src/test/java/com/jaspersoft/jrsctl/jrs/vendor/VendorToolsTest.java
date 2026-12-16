@@ -244,6 +244,31 @@ class VendorToolsTest {
         .containsSequence("--organization", "org1", "--merge-organization");
   }
 
+  /** GA review #79: the key password follows the alias it belongs to, and only with an alias. */
+  @Test
+  void should_pass_the_key_password_after_the_key_alias_when_one_is_given() {
+    ImportRequest r =
+        new ImportRequest(
+            Path.of("in.zip"),
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            Optional.empty(),
+            Optional.empty());
+    try (Secret pw = Secret.fromString("key-pass-79")) {
+      assertThat(
+              VendorTools.importArgs(
+                  r.withKeyAlias("sharedKey"), Optional.empty(), Optional.of(pw)))
+          .containsSequence("--keyalias", "sharedKey", "--keypass", "key-pass-79");
+      assertThat(VendorTools.importArgs(r, Optional.empty(), Optional.of(pw)))
+          .doesNotContain("--keypass", "key-pass-79");
+    }
+  }
+
   @Test
   void should_build_all_import_args_when_every_flag_set() {
     ImportRequest r =

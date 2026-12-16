@@ -1,6 +1,7 @@
 package com.jaspersoft.jrsctl.ops.upgrade;
 
 import com.jaspersoft.jrsctl.core.engine.CancellationToken;
+import com.jaspersoft.jrsctl.core.platform.Durability;
 import com.jaspersoft.jrsctl.core.platform.Platform;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -86,7 +87,11 @@ final class Archives {
     try (OutputStream raw = new BufferedOutputStream(Files.newOutputStream(part), BUFFER)) {
       count = ArchiveFormat.of(os).write(root, raw, cancel, locked);
     }
-    Files.move(part, archive, StandardCopyOption.REPLACE_EXISTING);
+    // GA review #82: a point-B archive is the only copy once the vendor run starts; it is forced
+    // to stable storage before the rename publishes it, and the rename itself is forced after
+    Durability.sync(part);
+    Durability.move(part, archive, StandardCopyOption.REPLACE_EXISTING);
+    Durability.syncDirectory(archive.toAbsolutePath().getParent());
     return new Created(count, locked.skipped(), locked.changed());
   }
 

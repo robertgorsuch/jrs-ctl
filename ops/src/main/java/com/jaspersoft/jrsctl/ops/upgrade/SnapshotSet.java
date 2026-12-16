@@ -2,6 +2,7 @@ package com.jaspersoft.jrsctl.ops.upgrade;
 
 import com.jaspersoft.jrsctl.core.JrsctlHome;
 import com.jaspersoft.jrsctl.core.platform.Platform;
+import com.jaspersoft.jrsctl.core.secrets.SecretRef;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -96,8 +97,36 @@ record SnapshotSet(Path dir, Platform.OsFamily os) {
     return Optional.empty();
   }
 
-  /** An export adopted from outside the home (ADR-0028), as recorded. */
-  record ExternalExport(Path path, String sha256) {}
+  /** Prefixes the record line naming the key the adopted export was encrypted with. */
+  static final String KEY_ALIAS_LINE = "keyAlias=";
+
+  /** Prefixes the record line naming where that key's password lives (a reference, not a value). */
+  static final String KEY_PASSWORD_REF_LINE = "keyPasswordRef=";
+
+  /**
+   * An export adopted from outside the home (ADR-0028), as recorded: its path and SHA-256, then the
+   * key alias and key-password reference it was adopted with, which {@code rollback
+   * --restore-database} needs to import it again (GA review #79). A record written before those
+   * lines existed reads as having neither.
+   */
+  record ExternalExport(
+      Path path, String sha256, Optional<String> keyAlias, Optional<SecretRef> keyPassword) {
+    ExternalExport {
+      Objects.requireNonNull(path, "path");
+      Objects.requireNonNull(sha256, "sha256");
+      Objects.requireNonNull(keyAlias, "keyAlias");
+      Objects.requireNonNull(keyPassword, "keyPassword");
+    }
+
+    /** The record's text: never a secret, only the reference to one. */
+    String render() {
+      StringBuilder out = new StringBuilder();
+      out.append(path).append('\n').append(sha256).append('\n');
+      keyAlias.ifPresent(a -> out.append(KEY_ALIAS_LINE).append(a).append('\n'));
+      keyPassword.ifPresent(r -> out.append(KEY_PASSWORD_REF_LINE).append(r.render()).append('\n'));
+      return out.toString();
+    }
+  }
 
   Optional<ExternalExport> externalExport() throws IOException {
     if (!Files.isRegularFile(externalRecord())) {
@@ -107,7 +136,22 @@ record SnapshotSet(Path dir, Platform.OsFamily os) {
     if (lines.size() < 2 || lines.get(0).isBlank() || lines.get(1).isBlank()) {
       return Optional.empty();
     }
-    return Optional.of(new ExternalExport(Path.of(lines.get(0).strip()), lines.get(1).strip()));
+    Optional<String> alias = Optional.empty();
+    Optional<SecretRef> password = Optional.empty();
+    for (String line : lines.subList(2, lines.size())) {
+      String l = line.strip();
+      if (l.startsWith(KEY_ALIAS_LINE)) {
+        alias = Optional.of(l.substring(KEY_ALIAS_LINE.length()));
+      } else if (l.startsWith(KEY_PASSWORD_REF_LINE)) {
+        try {
+          password = Optional.of(SecretRef.parse(l.substring(KEY_PASSWORD_REF_LINE.length())));
+        } catch (IllegalArgumentException e) {
+          throw new IOException(externalRecord() + ": " + e.getMessage(), e);
+        }
+      }
+    }
+    return Optional.of(
+        new ExternalExport(Path.of(lines.get(0).strip()), lines.get(1).strip(), alias, password));
   }
 
   /** The export js-upgrade-newdb consumes: the adopted one when recorded, else this run's own. */

@@ -10,6 +10,7 @@ import com.jaspersoft.jrsctl.core.engine.Plan;
 import com.jaspersoft.jrsctl.core.engine.RunOptions;
 import com.jaspersoft.jrsctl.core.engine.RunOutcome;
 import com.jaspersoft.jrsctl.core.engine.Step;
+import com.jaspersoft.jrsctl.core.platform.ServiceController;
 import com.jaspersoft.jrsctl.core.platform.Trees;
 import com.jaspersoft.jrsctl.core.snapshot.Snapshot;
 import com.jaspersoft.jrsctl.core.snapshot.SnapshotStore;
@@ -17,6 +18,7 @@ import com.jaspersoft.jrsctl.core.state.HotfixInstalled;
 import com.jaspersoft.jrsctl.core.state.HotfixState;
 import com.jaspersoft.jrsctl.core.state.SnapshotRecord;
 import com.jaspersoft.jrsctl.core.state.StoredPlan;
+import com.jaspersoft.jrsctl.ops.Idempotency;
 import com.jaspersoft.jrsctl.ops.PlanRegistry;
 import com.jaspersoft.jrsctl.ops.upgrade.UpgradeOperations.RollbackOptions;
 import com.jaspersoft.jrsctl.ops.upgrade.UpgradeOperations.RollbackPoint;
@@ -790,6 +792,46 @@ class UpgradeRunTest {
       assertThat(f.fake.platform.boundServiceEvents)
           .contains("start " + oldTomcat)
           .doesNotContain("start " + newTomcat);
+    }
+  }
+
+  /**
+   * GA review #74: the old installation shares the database the rollback rebuilds; an operator may
+   * have started it again, so --restore-database stops it before init-js-db drops the database.
+   */
+  @Test
+  void should_stop_the_old_tomcat_before_rebuilding_the_database_after_a_side_by_side_upgrade()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      UpgradeOptions options = UpgradePlanTest.withNewTomcat(f);
+      Plan plan = f.ops().planUpgrade(options);
+      f.store()
+          .savePlan(
+              new StoredPlan(
+                  plan.planId(),
+                  PlanRegistry.UPGRADE,
+                  PlanRegistry.upgradeArgs(options),
+                  "{}",
+                  plan.fingerprint().value(),
+                  Instant.EPOCH,
+                  Instant.EPOCH,
+                  Optional.empty()));
+      assertThat(f.run(plan, "r-up-74", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+
+      Plan back = f.ops().planRollback("r-up-74", new RollbackOptions(RollbackPoint.B, true));
+      assertThat(UpgradeFixture.ids(back))
+          .containsSubsequence(
+              "stop-service", "stop-restored-service", "rebuild-database", "start-service");
+      assertThat(UpgradeFixture.ids(f.ops().planRollback("r-up-74", RollbackPoint.B)))
+          .doesNotContain("stop-restored-service");
+
+      f.fake.platform.serviceState = ServiceController.State.RUNNING;
+      f.fake.platform.controller.events.clear();
+      Idempotency.executeOk(UpgradeFixture.step(back, "stop-restored-service"), f.ctx("r-rb-74"));
+      assertThat(f.fake.platform.controller.events).containsExactly("stop");
+      assertThat(f.fake.platform.serviceState).isEqualTo(ServiceController.State.STOPPED);
     }
   }
 

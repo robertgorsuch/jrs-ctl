@@ -14,6 +14,8 @@ import com.jaspersoft.jrsctl.ops.upgrade.UpgradeOperations.UpgradeOptions;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class CustomizationReapplyTest {
@@ -197,6 +199,29 @@ class CustomizationReapplyTest {
         .resolve("WEB-INF")
         .resolve("classes")
         .resolve("custom.properties");
+  }
+
+  /**
+   * GA review #84: with --tomcat-dir on another drive the configured base shares no root with the
+   * new Tomcat; the snapshot is based on the re-applied files alone.
+   */
+  @Test
+  @EnabledOnOs(OS.WINDOWS)
+  void should_base_the_reapply_snapshot_on_the_files_when_the_new_tomcat_is_on_another_drive() {
+    Path base = Path.of("C:\\jasper\\apache-tomcat");
+    Path a = Path.of("D:\\tomcat11\\webapps\\jasperserver-pro\\scripts\\a.js");
+    Path b = Path.of("D:\\tomcat11\\webapps\\jasperserver-pro\\WEB-INF\\b.xml");
+
+    assertThat(ReconcileSteps.snapshotBase(base, List.of(a, b)))
+        .isEqualTo(Path.of("D:\\tomcat11\\webapps\\jasperserver-pro"));
+  }
+
+  @Test
+  void should_keep_the_configured_base_when_every_reapplied_file_is_under_it() {
+    Path base = tmp.resolve("tomcat").toAbsolutePath();
+    Path a = base.resolve("webapps").resolve("jasperserver-pro").resolve("a.js");
+
+    assertThat(ReconcileSteps.snapshotBase(base, List.of(a))).isEqualTo(base);
   }
 
   @Test
