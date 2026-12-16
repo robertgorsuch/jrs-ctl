@@ -1,36 +1,33 @@
 ---
 name: Bug report
-about: Create a report to help us improve
+about: A problem with jrsctl. There is no maintenance or support, so nobody is committed to answer, fix or release.
 title: ''
 labels: ''
 assignees: ''
 
 ---
 
-**Describe the bug**
-A clear and concise description of what the bug is.
+**Do not report a security problem here.** Use the private report linked on the issue chooser (see `docs/security.md`).
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Go to '...'
-2. Click on '....'
-3. Scroll down to '....'
-4. See error
+**What happened**
+The command you ran, what you expected, what you got, and the exit code.
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
+**The exact command**
+```
+jrsctl ...
+```
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+**Versions**
+- jrsctl (`jrsctl --version`):
+- Operating system and version:
+- JasperReports Server version and edition (CE or PRO):
+- Install layout (bundled installer, or WAR plus buildomatic) and database:
 
-**Desktop (please complete the following information):**
- - OS: [e.g. iOS]
- - Version [e.g. 22]
+**Relevant lines of `logs/jrsctl.log`**
+Passwords are masked in the log; read it before you paste it. `jrsctl runs support-bundle <run-id>` collects the run's details, the server identity and the log in one zip, but attach it only if you have read it too.
 
-**Smartphone (please complete the following information):**
- - Device: [e.g. iPhone6]
- - OS: [e.g. iOS8.1]
- - Version [e.g. 22]
+**Run id**
+If a run was started, its id (`jrsctl runs list`), and what `jrsctl runs show <run-id>` says.
 
 **Additional context**
-Add any other context about the problem here.
+Anything else: a proxy, a service manager, antivirus, a network share.
