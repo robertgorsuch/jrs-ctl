@@ -5,6 +5,12 @@
 - Recursive deletes (staging, snapshots, bundles, archives, the Tomcat cache clear, rendered configuration copies) remove an NTFS junction as a link and never empty the folder it points at.
 - A Tomcat directory is found in a command line or a service definition only at path boundaries: `/opt/tomcat` no longer claims `/opt/tomcat9`'s JVM or service in stop checks and `init`.
 - A vendor wrapper is not launched when an argument holds a character it cannot pass on intact (Linux: a blank or `* ? [`, also in the path of `js-import.sh`/`js-export.sh`; Windows: `"` or `%`); the step fails as not started, naming the option but not the value.
+## Draft 1.2 amendment — 2026-12-16 (files keep their owner and access rules; GHSA-vgrp groups 50, 61, 67, 83, 126, 141)
+
+- §6 file operations: a replaced file is published with the replaced file's rules already applied (before the rename as well as after it), a snapshot restore publishes each file with its captured rules, and on Linux a file new to a directory takes the owner, group and mode of a file already there instead of jrsctl's user and umask.
+- `import --source-keystore` rollback puts the server keystore files back with their own mode and owner (the backup keeps them).
+- The staged `default_master.properties` keeps the original's access rules (owner-only when there was none), and its temporary copy is removed when staging fails.
+- An upgrade rollback gives the restored webapp folder the owner, group and mode of the folder it replaces (owner only on Windows).
 
 ## Draft 1.2 amendment — 2026-12-16 (a failed passwords dry run is a refusal; GA review group 118)
 

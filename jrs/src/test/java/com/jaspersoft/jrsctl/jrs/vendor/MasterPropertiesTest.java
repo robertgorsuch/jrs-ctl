@@ -8,10 +8,13 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class MasterPropertiesTest {
@@ -57,6 +60,45 @@ class MasterPropertiesTest {
 
     assertThat(Files.readString(file, StandardCharsets.ISO_8859_1)).isEqualTo(ORIGINAL);
     assertThat(Files.exists(MasterProperties.backupFor(runDir))).isFalse();
+  }
+
+  /** GHSA-vgrp group 67: a failed stage leaves no password-bearing temp file behind. */
+  @Test
+  void should_leave_no_temp_file_when_staging_fails() throws IOException {
+    Files.createDirectories(file.resolve("child"));
+
+    assertThatThrownBy(
+            () ->
+                MasterProperties.stage(
+                    buildomatic,
+                    Map.of("dbHost", "db.example"),
+                    Map.of("dbPassword", "s3cret".toCharArray()),
+                    runDir))
+        .isInstanceOf(IOException.class);
+
+    assertThat(buildomatic.resolve(Buildomatic.MASTER_PROPERTIES + ".jrsctl-tmp")).doesNotExist();
+  }
+
+  /** GHSA-vgrp group 67: the staged file keeps the original's mode; a new one is owner-only. */
+  @Test
+  @EnabledOnOs(OS.LINUX)
+  void should_keep_the_original_mode_or_be_owner_only_when_staging() throws IOException {
+    Files.writeString(file, ORIGINAL, StandardCharsets.ISO_8859_1);
+    Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("r--r-----"));
+
+    MasterProperties.stage(buildomatic, Map.of("dbHost", "db.example"), runDir);
+
+    assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
+        .isEqualTo("r--r-----");
+    assertThat(Files.readString(file, StandardCharsets.ISO_8859_1)).contains("dbHost=db.example");
+
+    MasterProperties.restore(buildomatic, runDir);
+    Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+    Files.delete(file);
+    MasterProperties.stage(buildomatic, Map.of("dbType", "mysql"), tmp.resolve("runs/r-2"));
+
+    assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(file)))
+        .isEqualTo("rw-------");
   }
 
   @Test

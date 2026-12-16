@@ -138,6 +138,61 @@ class DefaultFileOpsTest {
         .isNotEqualTo("rw-------");
   }
 
+  /**
+   * GHSA-vgrp group 50: a new file takes the mode of a file already in the directory (here 0640,
+   * which no default umask gives), not jrsctl's umask.
+   */
+  @Test
+  @EnabledOnOs(OS.LINUX)
+  void should_take_a_sibling_files_mode_when_landing_a_new_file(@TempDir Path root)
+      throws IOException {
+    Path staging = Files.createDirectories(root.resolve("staging"));
+    Path destination = Files.createDirectories(root.resolve("webinf-lib"));
+    Path sibling = Files.writeString(destination.resolve("a.jar"), "a", StandardCharsets.UTF_8);
+    Files.setPosixFilePermissions(sibling, PosixFilePermissions.fromString("rw-r-----"));
+    Path source = Files.writeString(staging.resolve("new.jar"), "new", StandardCharsets.UTF_8);
+
+    files.atomicReplace(source, destination.resolve("new.jar"));
+
+    assertThat(
+            PosixFilePermissions.toString(
+                Files.getPosixFilePermissions(destination.resolve("new.jar"))))
+        .isEqualTo("rw-r-----");
+  }
+
+  /**
+   * GHSA-vgrp groups 126 and 141: the access rules are on the file before it is renamed into place,
+   * so a crash between the rename and the final apply cannot publish default rules.
+   */
+  @Test
+  void should_apply_permissions_to_the_file_before_it_is_renamed_into_place(@TempDir Path dir)
+      throws IOException {
+    List<String> applied = new ArrayList<>();
+    FileOps recording =
+        new DefaultFileOps() {
+          @Override
+          public void applyPermissions(Path path, Permissions permissions) {
+            applied.add(path.getFileName() + (Files.exists(path) ? "" : " (missing)"));
+          }
+        };
+    Path target = Files.writeString(dir.resolve("keystore"), "old", StandardCharsets.UTF_8);
+    Path source = Files.writeString(dir.resolve("staged"), "new", StandardCharsets.UTF_8);
+    FileOps.Permissions rules = new FileOps.Permissions("someone", List.of());
+
+    recording.atomicReplace(source, target, rules);
+
+    assertThat(applied).containsExactly("staged", "keystore");
+    assertThat(Files.readString(target, StandardCharsets.UTF_8)).isEqualTo("new");
+
+    applied.clear();
+    Path fresh = Files.writeString(dir.resolve("staged2"), "x", StandardCharsets.UTF_8);
+    recording.atomicReplace(fresh, dir.resolve("new-file"), rules);
+
+    assertThat(applied).hasSize(2);
+    assertThat(applied.get(0)).endsWith(DefaultFileOps.TEMP_SUFFIX);
+    assertThat(applied.get(1)).isEqualTo("new-file");
+  }
+
   @Test
   @EnabledOnOs(OS.WINDOWS)
   void should_inherit_destination_directory_acl_when_landing_a_new_file(@TempDir Path root)

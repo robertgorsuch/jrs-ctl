@@ -21,20 +21,23 @@ import org.slf4j.LoggerFactory;
  * Platform-neutral {@link FileOps}: streaming SHA-256, atomic replace with a same-directory
  * fallback when the source lives on another volume, attribute-preserving copy, and probe-based
  * writability. Invariants: no method reads a whole file into memory (the hash buffer is 64 KB);
- * {@link #atomicReplace} captures the target's permissions before the rename and re-applies them
- * afterwards, so the replaced file keeps the ownership and access rules of the file it replaced;
- * when there is no target to copy from, the new file is created inside the destination directory so
- * that it inherits that directory's rules rather than the staging directory's; the temporary file
- * used by the cross-volume fallback is always created in the target's directory so the final step
- * is still a same-volume rename. Lock detection and permission capture are OS-specific and refined
- * by {@link WindowsFileOps} and {@link LinuxFileOps}; this base treats every file as unlocked and
- * records only the owner. Every rename goes through {@link Durability#move}, which retries a
- * transient denial and lets {@link AtomicMoveNotSupportedException} through at once so the
- * cross-volume fallback below can take over. Every file {@link #atomicReplace} lands is forced to
- * stable storage through {@link Durability} before the rename that publishes it, and the
- * destination directory is forced afterwards, so a power cut can never leave a valid name over
- * unwritten bytes; {@link #copyPreserving} carries the source's attributes across and so cannot
- * force a copy those attributes may have just made read-only.
+ * {@link #atomicReplace} captures the target's permissions and applies them to the file about to be
+ * renamed over it, and once more afterwards, so the replaced file keeps the ownership and access
+ * rules of the file it replaced and the name never points at a file with default rules, not even
+ * after a crash between the two steps (GHSA-vgrp group 126); when there is no target to copy from,
+ * the new file is created inside the destination directory so that it inherits that directory's
+ * rules rather than the staging directory's, and takes {@link #newFilePermissions} where the
+ * platform defines them (GHSA-vgrp group 50); the temporary file used by the cross-volume fallback
+ * is always created in the target's directory so the final step is still a same-volume rename. Lock
+ * detection and permission capture are OS-specific and refined by {@link WindowsFileOps} and {@link
+ * LinuxFileOps}; this base treats every file as unlocked and records only the owner. Every rename
+ * goes through {@link Durability#move}, which retries a transient denial and lets {@link
+ * AtomicMoveNotSupportedException} through at once so the cross-volume fallback below can take
+ * over. Every file {@link #atomicReplace} lands is forced to stable storage through {@link
+ * Durability} before the rename that publishes it, and the destination directory is forced
+ * afterwards, so a power cut can never leave a valid name over unwritten bytes; {@link
+ * #copyPreserving} carries the source's attributes across and so cannot force a copy those
+ * attributes may have just made read-only.
  */
 public class DefaultFileOps implements FileOps {
 
@@ -58,11 +61,25 @@ public class DefaultFileOps implements FileOps {
   @Override
   public void atomicReplace(Path source, Path target) throws IOException {
     if (!Files.exists(target)) {
-      landNewFile(source, target);
+      landNewFile(source, target, newFilePermissions(target));
       return;
     }
-    Optional<Permissions> kept = Optional.of(capturePermissions(target));
+    replace(source, target, capturePermissions(target));
+  }
+
+  @Override
+  public void atomicReplace(Path source, Path target, Permissions publishAs) throws IOException {
+    if (!Files.exists(target)) {
+      landNewFile(source, target, Optional.of(publishAs));
+      applyPermissions(target, publishAs);
+      return;
+    }
+    replace(source, target, publishAs);
+  }
+
+  private void replace(Path source, Path target, Permissions kept) throws IOException {
     Durability.sync(source);
+    preApply(source, kept);
     try {
       Durability.move(
           source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -71,6 +88,7 @@ public class DefaultFileOps implements FileOps {
       Path staged = tempSibling(target);
       try {
         Durability.copy(source, staged);
+        preApply(staged, kept);
         Durability.move(
             staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
       } catch (IOException e) {
@@ -81,9 +99,30 @@ public class DefaultFileOps implements FileOps {
       Files.delete(source);
     }
     Durability.syncDirectory(target.toAbsolutePath().getParent());
-    if (kept.isPresent()) {
-      applyPermissions(target, kept.get());
+    applyPermissions(target, kept);
+  }
+
+  /**
+   * Gives a file its final access rules before it is renamed into place; a same-volume rename keeps
+   * them (rename(2), MoveFileEx). Best effort: what cannot be applied here is applied, or reported,
+   * by the caller after the rename, as before.
+   */
+  private void preApply(Path file, Permissions permissions) {
+    try {
+      applyPermissions(file, permissions);
+    } catch (IOException | RuntimeException e) {
+      LOG.debug("cannot apply permissions to {} before publishing it: {}", file, e.toString());
     }
+  }
+
+  /**
+   * The access rules a file new to {@code target}'s directory should take beyond what creating it
+   * there gives it. Empty here: Windows applies the directory's inheritable entries itself. {@link
+   * LinuxFileOps} copies the owner, group and mode of a file already in the directory, since
+   * creating a file only applies jrsctl's own user and umask.
+   */
+  protected Optional<Permissions> newFilePermissions(Path target) {
+    return Optional.empty();
   }
 
   /**
@@ -94,10 +133,14 @@ public class DefaultFileOps implements FileOps {
    * staging directory's rules across, which on Windows leaves a file the service account cannot
    * open at all. {@code source} is consumed either way.
    */
-  private void landNewFile(Path source, Path target) throws IOException {
+  private void landNewFile(Path source, Path target, Optional<Permissions> rules)
+      throws IOException {
     Path staged = tempSibling(target);
     try {
       Durability.copy(source, staged);
+      if (rules.isPresent()) {
+        preApply(staged, rules.get());
+      }
       Durability.move(
           staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     } catch (IOException e) {

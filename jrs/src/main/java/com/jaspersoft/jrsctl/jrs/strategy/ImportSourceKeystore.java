@@ -16,6 +16,7 @@ import com.jaspersoft.jrsctl.jrs.vendor.Buildomatic;
 import com.jaspersoft.jrsctl.jrs.vendor.BuildomaticResolution;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -165,7 +166,7 @@ final class ImportSourceKeystore implements Step {
       Manifest manifest = Json.read(json.get(), Manifest.class);
       for (Entry e : manifest.entries()) {
         if (e.backup().isPresent()) {
-          Files.copy(e.backup().get(), e.original(), StandardCopyOption.REPLACE_EXISTING);
+          restoreWithAttributes(e.backup().get(), e.original());
           Logs.info(out, ctx, this, "restored " + e.original());
         } else if (Files.deleteIfExists(e.original())) {
           Logs.info(out, ctx, this, "removed " + e.original() + " (did not exist before)");
@@ -178,6 +179,30 @@ final class ImportSourceKeystore implements Step {
           List.of(),
           backups(ctx),
           "copy the files from the backup directory back by hand");
+    }
+  }
+
+  /**
+   * Puts a backed-up keystore file back with the attributes the backup carries (GHSA-vgrp group
+   * 61): copied beside the original with its attributes, then renamed over it, so the server never
+   * sees a half-written keystore nor one readable by others or unreadable by its service account. A
+   * plain copy over the original used to leave jrsctl's own user and umask on it.
+   */
+  static void restoreWithAttributes(Path backup, Path original) throws IOException {
+    Path parent = original.toAbsolutePath().getParent();
+    Files.createDirectories(parent);
+    Path staged = parent.resolve("." + original.getFileName() + ".jrsctl-restore");
+    try {
+      Files.copy(
+          backup, staged, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+      try {
+        Files.move(
+            staged, original, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch (AtomicMoveNotSupportedException e) {
+        Files.move(staged, original, StandardCopyOption.REPLACE_EXISTING);
+      }
+    } finally {
+      Files.deleteIfExists(staged);
     }
   }
 
@@ -198,7 +223,13 @@ final class ImportSourceKeystore implements Step {
       Path original = p.get();
       if (Files.isRegularFile(original)) {
         Path copy = dir.resolve(original.getFileName().toString());
-        Files.copy(original, copy, StandardCopyOption.REPLACE_EXISTING);
+        // GHSA-vgrp group 61: the copy keeps the original's mode or ACL (and its owner where the
+        // account may set it), so the rollback can put them back with the bytes
+        Files.copy(
+            original,
+            copy,
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.COPY_ATTRIBUTES);
         entries.add(new Entry(original, Optional.of(copy)));
       } else {
         entries.add(new Entry(original, Optional.empty()));

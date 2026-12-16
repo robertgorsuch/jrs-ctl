@@ -1,8 +1,10 @@
 package com.jaspersoft.jrsctl.core.platform;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.GroupPrincipal;
 import java.nio.file.attribute.PosixFileAttributeView;
@@ -10,9 +12,11 @@ import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -129,6 +133,36 @@ public final class LinuxFileOps extends DefaultFileOps {
         .flatMap(h -> h.info().command())
         .map(c -> " (" + Path.of(c).getFileName() + ")")
         .orElse("");
+  }
+
+  /**
+   * GHSA-vgrp group 50: a file created by jrsctl gets jrsctl's user and umask, so on a host where
+   * Tomcat runs as its own account with a strict umask a new jar could be unreadable to it. The
+   * owner, group and mode of a file already in the directory (the first visible one by name) are
+   * copied instead; a directory with no such file gives nothing to copy.
+   */
+  @Override
+  protected Optional<FileOps.Permissions> newFilePermissions(Path target) {
+    Path dir = target.toAbsolutePath().getParent();
+    if (dir == null || !Files.isDirectory(dir)) {
+      return Optional.empty();
+    }
+    String name = target.getFileName().toString();
+    try (Stream<Path> children = Files.list(dir)) {
+      Optional<Path> sibling =
+          children
+              .filter(c -> !c.getFileName().toString().startsWith("."))
+              .filter(c -> !c.getFileName().toString().equals(name))
+              .filter(c -> !c.getFileName().toString().endsWith(TEMP_SUFFIX))
+              .filter(c -> Files.isRegularFile(c, LinkOption.NOFOLLOW_LINKS))
+              .min(Comparator.comparing(c -> c.getFileName().toString()));
+      return sibling.isPresent()
+          ? Optional.of(capturePermissions(sibling.get()))
+          : Optional.empty();
+    } catch (IOException | UncheckedIOException e) {
+      LOG.debug("cannot read the rules of a file beside {}: {}", target, e.toString());
+      return Optional.empty();
+    }
   }
 
   @Override
