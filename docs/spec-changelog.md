@@ -33,6 +33,11 @@
 ## Draft 1.2 amendment — 2026-12-16 (vendor.timeoutMinutes; GA review #66)
 
 - §5.1: `vendor.timeoutMinutes` bounds one vendor-tool run (js-export, js-import, js-ant, the upgrade scripts); absent means 120 minutes as before, 0 means no limit. A large repository's export or a samedb migration no longer has to finish within a fixed two hours.
+## Draft 1.2 amendment — 2026-12-16 (snapshot rollback: skipped when nothing was imported, undone when it fails; GA review #59, #64)
+
+- §9.4: `ExportImportStrategy.importMayHaveStarted` says whether this run's import may have reached the repository (REST: `import-started.txt` or a task handle; vendor: `js-import-started.txt`, written before `js-import` is launched). The snapshot anchor's compensation is a logged no-op when it is false, so a refused start no longer costs a re-import (and, for the vendor strategy, a second outage).
+- §9.4: when the nested re-import of the snapshot fails or is cancelled, the nested steps that ran are compensated newest first, so a nested service stop is undone and the server is running when the run ends with exit 4.
+
 ## Draft 1.2 amendment — 2026-12-16 (vendor import rollback waits for the server before REST deletions; GA review #58)
 
 - §9.2: the vendor import's stop step, when compensated, starts the service and then waits for `serverInfo` to answer as `wait-for-server` does, so the new-content and additions rollback that follows does not fail against a Tomcat still deploying the webapp.

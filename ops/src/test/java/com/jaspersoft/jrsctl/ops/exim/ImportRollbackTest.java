@@ -301,6 +301,26 @@ class ImportRollbackTest {
   }
 
   /**
+   * GA review #64: a start the server refused imported nothing, so the rollback has nothing to put
+   * back and must not re-import the snapshot (for the vendor strategy, an extra outage).
+   */
+  @Test
+  void should_not_reimport_the_snapshot_when_the_import_never_started() {
+    adapter.refuseImportStarts = true;
+    Plan plan = fx.ops().planImport(options(false));
+
+    RunOutcome outcome = fx.run(plan, EximFixture.RUN);
+
+    assertThat(outcome).as(fx.events.toString()).isInstanceOf(RunOutcome.RolledBack.class);
+    assertThat(adapter.importRefusals).isPositive();
+    assertThat(adapter.imports).isEmpty();
+    assertThat(fx.events)
+        .filteredOn(e -> e instanceof Event.Log)
+        .map(e -> ((Event.Log) e).message())
+        .anyMatch(m -> m.contains("the import never started"));
+  }
+
+  /**
    * A restore that fails is no rollback: when the re-import of the snapshot fails as well, the run
    * ends rollback-incomplete (exit 4). Issue #40 reached exit 3 here because the vendor re-import
    * that threw was counted as a success.

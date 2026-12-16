@@ -108,6 +108,17 @@ final class RunJsImport implements Step {
           List.of(),
           "check --source-keystore-password-ref");
     }
+    Path started = RunFiles.in(ctx, RunFiles.JS_IMPORT_STARTED);
+    try {
+      // GA review #64: the snapshot rollback re-imports only when an import may have run
+      RunFiles.write(started, request.archive().toString());
+    } catch (IOException e) {
+      storepass.ifPresent(Secret::close);
+      return Failures.recoverable(
+          "cannot write " + started + ": " + e.getMessage(),
+          List.of(started),
+          "check that " + started.getParent() + " is writable");
+    }
     try {
       VendorRun run =
           vendor
@@ -128,7 +139,14 @@ final class RunJsImport implements Step {
                 List.of(request.archive()),
                 "check for a hung buildomatic process; the pre-import snapshot is re-imported by"
                     + " rollback");
-        case VendorRun.NotStarted n -> Failures.recoverable(n.reason(), List.of(), n.remediation());
+        case VendorRun.NotStarted n -> {
+          try {
+            Files.deleteIfExists(started);
+          } catch (IOException e) {
+            Logs.warn(out, ctx, this, "cannot remove " + started + ": " + e.getMessage());
+          }
+          yield Failures.recoverable(n.reason(), List.of(), n.remediation());
+        }
       };
     } finally {
       storepass.ifPresent(Secret::close);

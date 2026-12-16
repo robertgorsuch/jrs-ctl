@@ -1,5 +1,6 @@
 package com.jaspersoft.jrsctl.jrs.strategy;
 
+import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.jrs.api.ExportImportStrategy;
 import com.jaspersoft.jrsctl.jrs.api.ExportRequest;
@@ -10,6 +11,7 @@ import com.jaspersoft.jrsctl.jrs.service.ServiceSteps;
 import com.jaspersoft.jrsctl.jrs.vendor.Buildomatic;
 import com.jaspersoft.jrsctl.jrs.vendor.BuildomaticLocator;
 import com.jaspersoft.jrsctl.jrs.vendor.VendorTools;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -57,6 +59,11 @@ public final class VendorCliStrategy implements ExportImportStrategy {
   @Override
   public Kind kind() {
     return Kind.VENDOR_CLI;
+  }
+
+  @Override
+  public boolean importMayHaveStarted(Context ctx) {
+    return Files.exists(RunFiles.in(ctx, RunFiles.JS_IMPORT_STARTED));
   }
 
   @Override

@@ -42,6 +42,11 @@ final class EximFakeAdapter implements JrsAdapter {
 
   final List<ExportRequest> exports = new ArrayList<>();
   final List<ImportCall> imports = new ArrayList<>();
+
+  /** Every import start is refused with a 503, so no import ever starts (GA review #64). */
+  boolean refuseImportStarts;
+
+  int importRefusals;
   final Deque<Handles.Phase> importPhases = new ArrayDeque<>();
   Set<Capability> capabilities =
       EnumSet.of(Capability.EXPORT_ASYNC, Capability.IMPORT_ASYNC, Capability.KEYSTORE_ENCRYPTION);
@@ -117,6 +122,11 @@ final class EximFakeAdapter implements JrsAdapter {
 
   @Override
   public Handles.ImportHandle startImport(ImportRequest request, Path archive) {
+    if (refuseImportStarts) {
+      importRefusals++;
+      throw new com.jaspersoft.jrsctl.jrs.rest.RestException(
+          503, "POST", "/rest_v2/import", "server busy (fake)");
+    }
     imports.add(new ImportCall(request, archive));
     if (existing.isPresent() && !createdOnImport.isEmpty()) {
       Set<String> now = new java.util.HashSet<>(existing.get());

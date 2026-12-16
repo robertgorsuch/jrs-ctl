@@ -14,6 +14,9 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,7 +39,11 @@ import java.util.zip.ZipInputStream;
  * restore that fails reports the snapshot path as the backup to re-import by hand; a snapshot that
  * is a readable archive with entries but no {@value #INDEX} holds none of the resources the import
  * targets, so its compensation is a logged no-op (issue #41): there is nothing to put back, and the
- * vendor importer throws on such an archive.
+ * vendor importer throws on such an archive. When the strategy says this run's import never started
+ * (its start was refused, or a step before it failed), there is nothing to restore either and the
+ * compensation is a logged no-op (GA review #64). When the re-import fails or is cancelled, the
+ * nested steps that already ran are compensated in reverse, so a nested service stop is undone and
+ * the server is not left down (GA review #59).
  */
 final class RestoreFromPreImportSnapshot implements Step {
 
@@ -115,6 +122,15 @@ final class RestoreFromPreImportSnapshot implements Step {
 
   @Override
   public StepResult compensate(Context ctx, EventSink out) {
+    if (!strategy.importMayHaveStarted(ctx)) {
+      EximLogs.info(
+          out,
+          ctx,
+          this,
+          "the import never started, so the repository is as the snapshot left it; nothing to"
+              + " restore");
+      return StepResult.ok();
+    }
     RecordRepositoryListing.deleteAdditions(ctx, out, this, roots);
     if (holdsNoResources(snapshot)) {
       EximLogs.info(
@@ -132,16 +148,31 @@ final class RestoreFromPreImportSnapshot implements Step {
         new Context(
             ctx.runId() + RESTORE_SUFFIX, ctx.home(), ctx.platform(), ctx.cancel(), ctx.services());
     EximLogs.info(out, ctx, this, "re-importing pre-import snapshot " + snapshot + " (update)");
+    Deque<Step> ran = new ArrayDeque<>();
     for (Step step : strategy.importSteps(restore)) {
-      Optional<String> problem = runNested(step, nested, out);
+      Optional<String> problem;
+      try {
+        problem = runNested(step, nested, out, ran);
+      } catch (CancellationToken.CancelledException e) {
+        undo(ran, nested, out);
+        throw e;
+      }
       if (problem.isPresent()) {
+        List<String> notUndone = undo(ran, nested, out);
         return StepResult.failed(
             new StepFailure.Recoverable(
-                "restore of the pre-import snapshot failed at " + step.id() + ": " + problem.get(),
+                "restore of the pre-import snapshot failed at "
+                    + step.id()
+                    + ": "
+                    + problem.get()
+                    + (notUndone.isEmpty()
+                        ? ""
+                        : "; could not undo " + String.join(", ", notUndone)),
                 List.of(snapshot),
                 List.of(),
                 List.of(snapshot),
-                "re-import the snapshot by hand with `jrsctl import "
+                (notUndone.isEmpty() ? "" : "check that the service is running; ")
+                    + "re-import the snapshot by hand with `jrsctl import "
                     + snapshot
                     + " --update`, then verify the repository"));
       }
@@ -150,8 +181,41 @@ final class RestoreFromPreImportSnapshot implements Step {
     return StepResult.ok();
   }
 
-  /** Runs one strategy step to completion; the message of the first failed check or result. */
-  private Optional<String> runNested(Step step, Context nested, EventSink out) {
+  /**
+   * Compensates the nested steps that ran, newest first, with a fresh cancellation token as the
+   * Runner does; the ids of those whose compensation failed.
+   */
+  private List<String> undo(Deque<Step> ran, Context nested, EventSink out) {
+    Context undoCtx =
+        new Context(
+            nested.runId(),
+            nested.home(),
+            nested.platform(),
+            new CancellationToken(),
+            nested.services());
+    List<String> failed = new ArrayList<>();
+    while (!ran.isEmpty()) {
+      Step step = ran.pop();
+      StepResult result;
+      try {
+        result = step.compensate(undoCtx, out);
+      } catch (RuntimeException e) {
+        result = StepResult.failed(StepFailure.recoverable(describe(e), "undo by hand"));
+      }
+      if (result instanceof StepResult.Failed f) {
+        failed.add(step.id());
+        EximLogs.warn(out, undoCtx, step, "cannot undo " + step.id() + ": " + f.failure().cause());
+      }
+    }
+    return failed;
+  }
+
+  /**
+   * Runs one strategy step to completion; the message of the first failed check or result. A
+   * mutating step goes on {@code ran} once its execute has been called, so it is undone even when
+   * it failed part-way.
+   */
+  private Optional<String> runNested(Step step, Context nested, EventSink out, Deque<Step> ran) {
     CheckResult pre = step.precheck(nested);
     switch (pre) {
       case CheckResult.Pass p -> {}
@@ -159,6 +223,9 @@ final class RestoreFromPreImportSnapshot implements Step {
       case CheckResult.Fail f -> {
         return Optional.of("precheck failed: " + f.message() + " (" + f.remediation() + ")");
       }
+    }
+    if (step.mutating()) {
+      ran.push(step);
     }
     StepResult result;
     try {

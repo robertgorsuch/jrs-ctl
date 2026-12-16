@@ -1,9 +1,11 @@
 package com.jaspersoft.jrsctl.jrs.strategy;
 
+import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.jrs.api.ExportImportStrategy;
 import com.jaspersoft.jrsctl.jrs.api.ExportRequest;
 import com.jaspersoft.jrsctl.jrs.api.ImportRequest;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -35,6 +37,12 @@ public final class RestStrategy implements ExportImportStrategy {
   @Override
   public Kind kind() {
     return Kind.REST;
+  }
+
+  @Override
+  public boolean importMayHaveStarted(Context ctx) {
+    return Files.exists(RunFiles.in(ctx, RunFiles.IMPORT_STARTED))
+        || Files.exists(RunFiles.in(ctx, RunFiles.IMPORT_HANDLE));
   }
 
   @Override

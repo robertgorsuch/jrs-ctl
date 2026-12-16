@@ -1,5 +1,6 @@
 package com.jaspersoft.jrsctl.jrs.api;
 
+import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import java.util.List;
 
@@ -23,4 +24,11 @@ public interface ExportImportStrategy {
   List<Step> importSteps(ImportRequest request);
 
   boolean requiresServiceStop();
+
+  /**
+   * Whether this run's import may have reached the repository: the REST start sent its request (or
+   * recorded a task), or {@code js-import} was launched. False means the import never started, so
+   * there is nothing for a rollback to restore (GA review #64).
+   */
+  boolean importMayHaveStarted(Context ctx);
 }
