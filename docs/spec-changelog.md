@@ -65,6 +65,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (copy-webapp-to-tomcat refuses a running target; GA review #75)
+
+- §10 step 9b: `copy-webapp-to-tomcat` fails its precheck while the `--tomcat-dir` Tomcat is running, starting or stopping, instead of copying into a live server that would deploy half-written files.
+
 ## Draft 1.2 amendment — 2026-12-16 (a side-by-side database restore stops the old Tomcat; GA review #74)
 
 - §10: `upgrade rollback --restore-database` of a run into a new Tomcat stops only the new Tomcat, so an old installation started again kept running while `init-js-db` dropped its database. The plan now adds `stop-restored-service` for the Tomcat it restores.

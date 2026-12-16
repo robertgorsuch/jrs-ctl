@@ -948,6 +948,29 @@ class UpgradeStepIdempotencyTest {
     }
   }
 
+  /** GA review #75: a running target Tomcat would deploy a half-written copy. */
+  @Test
+  void should_refuse_copy_webapp_to_tomcat_when_the_target_tomcat_is_running() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.createWithManualService(tmp)) {
+      Plan plan = f.ops().planUpgrade(UpgradePlanTest.withNewTomcat(f));
+      Context ctx = start(f, plan, "r-cw-run");
+      for (Step s : plan.steps()) {
+        if (s.id().equals("copy-webapp-to-tomcat")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+      Step step = Idempotency.step(plan, "copy-webapp-to-tomcat");
+      f.fake.platform.serviceState = ServiceController.State.RUNNING;
+
+      CheckResult pre = step.precheck(ctx);
+
+      assertThat(pre).isInstanceOf(CheckResult.Fail.class);
+      assertThat(pre.toString()).contains(f.newTomcatDir.toAbsolutePath().normalize().toString());
+      assertThat(f.newTomcatDir.resolve("webapps").resolve("jasperserver-pro")).doesNotExist();
+    }
+  }
+
   /** GA review #76: exit 0 without Ant's BUILD SUCCESSFUL is not a finished upgrade. */
   @Test
   void should_fail_run_vendor_upgrade_when_the_script_exits_zero_without_build_successful()
