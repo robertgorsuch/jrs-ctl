@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -54,6 +55,7 @@ import java.util.stream.Collectors;
 final class VendorSteps {
 
   static final String WRITE_MASTER_PROPERTIES = "write-master-properties";
+  static final String SCRUB_KEY_PASSWORD = "scrub-key-password";
   static final String STAGE_KEYSTORE_INIT = "stage-keystore-init";
   static final String RUN_VENDOR_UPGRADE = "run-vendor-upgrade";
   static final String STOP_SERVICE = "stop-service";
@@ -358,6 +360,83 @@ final class VendorSteps {
             "cannot restore " + target + ": " + e.getMessage(),
             "check permissions on the target package");
       }
+    }
+  }
+
+  /**
+   * GHSA-vg6x group 165: the key password {@link WriteMasterProperties} wrote for the vendor run
+   * (ADR-0028) is needed by nothing after it and the event import, yet stayed in the target's
+   * {@code default_master.properties} in plain text. This removes jrsctl's entry once they have
+   * succeeded. Idempotent: a file without the entry is left as it is. The compensation has nothing
+   * to undo: a rollback of the vendor phase puts the whole file back through {@link
+   * WriteMasterProperties#compensate}, and nothing reads the key password after this step.
+   */
+  static final class ScrubKeyPassword implements Step {
+    private final UpgradeInput in;
+    private final UpgradeRuntime rt;
+
+    ScrubKeyPassword(UpgradeRuntime rt, UpgradeInput in) {
+      this.rt = Objects.requireNonNull(rt, "rt");
+      this.in = Objects.requireNonNull(in, "in");
+    }
+
+    private Path masterFile() {
+      return in.targetBuildomatic()
+          .orElse(in.target().dir().resolve(UpgradeInput.BUILDOMATIC))
+          .resolve(Buildomatic.MASTER_PROPERTIES);
+    }
+
+    @Override
+    public String id() {
+      return SCRUB_KEY_PASSWORD;
+    }
+
+    @Override
+    public String title() {
+      return "remove the key password from the target default_master.properties";
+    }
+
+    @Override
+    public String phase() {
+      return Phases.VENDOR_UPGRADE;
+    }
+
+    @Override
+    public String detail() {
+      return KEY_PASS_PROPERTY + " in " + masterFile();
+    }
+
+    @Override
+    public CheckResult precheck(Context ctx) {
+      return CheckResult.pass();
+    }
+
+    @Override
+    public StepResult execute(Context ctx, EventSink out) {
+      try {
+        int removed = MasterProperties.removeStagedKeys(masterFile(), Set.of(KEY_PASS_PROPERTY));
+        Logs.info(
+            rt,
+            ctx,
+            out,
+            this,
+            removed > 0
+                ? "removed " + KEY_PASS_PROPERTY + " from " + masterFile()
+                : "no " + KEY_PASS_PROPERTY + " left in " + masterFile());
+        return StepResult.ok();
+      } catch (IOException e) {
+        return Failures.recoverable(
+            "cannot remove " + KEY_PASS_PROPERTY + " from " + masterFile() + ": " + e.getMessage(),
+            "check write access to the target package, or delete the "
+                + KEY_PASS_PROPERTY
+                + " line from that file by hand");
+      }
+    }
+
+    @Override
+    public StepResult compensate(Context ctx, EventSink out) {
+      // nothing to undo: see the class comment
+      return StepResult.ok();
     }
   }
 

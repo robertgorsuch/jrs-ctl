@@ -335,7 +335,8 @@ class UpgradeRunTest {
       assertThat(f.stagedMasterProperties())
           .containsEntry(
               "deprecatedImportExportEncSecret.keyalias", "deprecatedImportExportEncSecret")
-          .containsEntry("deprecatedImportExportEncSecret.keypass", "s3cret-pass");
+          // GHSA-vg6x group 165: the key password is removed once the vendor run has used it
+          .doesNotContainKey("deprecatedImportExportEncSecret.keypass");
       assertThat(f.fake.home.snapshots().resolve("r-adopt").resolve("full-export.external"))
           .exists();
       assertThat(f.fake.home.snapshots().resolve("r-adopt").resolve("full-export.zip"))

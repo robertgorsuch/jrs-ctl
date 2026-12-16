@@ -271,6 +271,63 @@ public final class MasterProperties {
     }
   }
 
+  /**
+   * Removes from a staged file the entries jrsctl wrote below its override header for {@code keys}
+   * (GHSA-vg6x group 165: a password needed only for one vendor run). The vendor's part above the
+   * header is never touched. The file keeps its attributes: it is copied with them, rewritten and
+   * renamed over itself. Returns how many lines went; a file that is missing, not staged or already
+   * free of the keys is left as it is, so a second call changes nothing.
+   */
+  public static int removeStagedKeys(Path file, Set<String> keys) throws IOException {
+    if (!isStaged(file)) {
+      return 0;
+    }
+    String header = "#" + OVERRIDE_HEADER;
+    byte[] newline = System.lineSeparator().getBytes(StandardCharsets.ISO_8859_1);
+    Path tmp = file.resolveSibling(file.getFileName() + ".jrsctl-scrub");
+    int removed = 0;
+    try {
+      Files.deleteIfExists(tmp);
+      Files.copy(file, tmp, StandardCopyOption.COPY_ATTRIBUTES);
+      try (BufferedReader in = Files.newBufferedReader(file, StandardCharsets.ISO_8859_1);
+          OutputStream out =
+              Files.newOutputStream(
+                  tmp,
+                  java.nio.file.StandardOpenOption.WRITE,
+                  java.nio.file.StandardOpenOption.TRUNCATE_EXISTING)) {
+        boolean ours = false;
+        for (String line = in.readLine(); line != null; line = in.readLine()) {
+          ours |= line.startsWith(header);
+          if (ours && keys.contains(keyOf(line))) {
+            removed++;
+            continue;
+          }
+          out.write(line.getBytes(StandardCharsets.ISO_8859_1));
+          out.write(newline);
+        }
+      }
+      if (removed > 0) {
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+      }
+    } finally {
+      Files.deleteIfExists(tmp);
+    }
+    return removed;
+  }
+
+  /** The key of a {@code key=value} or {@code key: value} line as jrsctl writes it; blank else. */
+  private static String keyOf(String line) {
+    String t = line.stripLeading();
+    if (t.isEmpty() || t.startsWith("#") || t.startsWith("!")) {
+      return "";
+    }
+    int end = 0;
+    while (end < t.length() && "=: \t".indexOf(t.charAt(end)) < 0) {
+      end++;
+    }
+    return t.substring(0, end);
+  }
+
   /** True when {@code file} exists and carries the override header {@link #stage} writes. */
   public static boolean isStaged(Path file) throws IOException {
     if (!Files.isRegularFile(file)) {

@@ -172,6 +172,25 @@ class MasterPropertiesTest {
         .doesNotContain("s3cret");
   }
 
+  /** GHSA-vg6x group 165: only jrsctl's own entry goes; the vendor's part is never touched. */
+  @Test
+  void should_remove_only_jrsctls_own_entries_when_removing_staged_keys() throws IOException {
+    Files.writeString(file, "a.keypass=vendor-own\n", StandardCharsets.ISO_8859_1);
+    MasterProperties.stage(
+        buildomatic,
+        Map.of("a.keyalias", "k"),
+        Map.of("a.keypass", "s3cret".toCharArray()),
+        runDir);
+
+    assertThat(MasterProperties.removeStagedKeys(file, java.util.Set.of("a.keypass"))).isEqualTo(1);
+    assertThat(MasterProperties.removeStagedKeys(file, java.util.Set.of("a.keypass"))).isZero();
+
+    String content = Files.readString(file, StandardCharsets.ISO_8859_1);
+    assertThat(content).contains("a.keypass=vendor-own").contains("a.keyalias=k");
+    assertThat(content).doesNotContain("s3cret");
+    assertThat(buildomatic.resolve(Buildomatic.MASTER_PROPERTIES + ".jrsctl-scrub")).doesNotExist();
+  }
+
   @Test
   void should_leave_the_restored_original_alone_when_restored_twice() throws IOException {
     Files.writeString(file, ORIGINAL, StandardCharsets.ISO_8859_1);

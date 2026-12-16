@@ -807,6 +807,29 @@ class UpgradeStepIdempotencyTest {
     }
   }
 
+  /** GHSA-vg6x group 165: the key password leaves the target file once, and only it. */
+  @Test
+  void should_remove_the_key_password_once_when_scrub_key_password_executes_twice()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path export = f.fakeExport("earlier.zip");
+      Plan plan =
+          f.ops()
+              .planUpgrade(
+                  newdb(f)
+                      .withExistingExport(export)
+                      .withKeyAlias("deprecatedImportExportEncSecret")
+                      .withKeyPassword(SecretRef.parse("env:JRS_PASSWORD")));
+
+      assertReexecutionConverges(f, plan, "r-scrub", VendorSteps.SCRUB_KEY_PASSWORD);
+
+      assertThat(f.stagedMasterProperties())
+          .doesNotContainKey(VendorSteps.KEY_PASS_PROPERTY)
+          .containsEntry(
+              "deprecatedImportExportEncSecret.keyalias", "deprecatedImportExportEncSecret");
+    }
+  }
+
   /**
    * GA review #79: the database restore re-imports an adopted export with the key alias and key
    * password the upgrade adopted it with; the record holds the reference, never the password.
