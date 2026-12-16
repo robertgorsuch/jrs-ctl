@@ -808,7 +808,11 @@ final class LoadSteps {
       }
       try {
         SchemaDrop.record(
-            ctx, in.schema(), SchemaDrop.State.CREATING, rt.services().clock().instant());
+            ctx,
+            in.schema(),
+            SchemaDrop.State.CREATING,
+            rt.services().clock().instant(),
+            in.catalog().adminUrl());
       } catch (IOException e) {
         return Steps.recoverable(
             "cannot write " + SchemaDrop.marker(ctx) + ": " + e.getMessage(),
