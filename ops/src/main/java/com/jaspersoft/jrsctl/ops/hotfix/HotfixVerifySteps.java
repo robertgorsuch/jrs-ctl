@@ -290,14 +290,16 @@ final class HotfixVerifySteps {
             problems.add("payload missing for " + t.manifestPath());
           }
         }
-        // GA review #73: judged on the server as it is now, not as the plan saw it. A standalone
-        // apply is the same either way (the fingerprint refuses a target that changed since the
-        // plan); upgrade --reapply-hotfixes plans before the vendor upgrade replaces the webapp,
-        // and the hotfix's own added files, present in the old webapp, are gone from the new one.
+        // GA review #73: the file must also exist now. A standalone apply is the same either way
+        // (the fingerprint refuses a target that changed since the plan); upgrade
+        // --reapply-hotfixes plans before the vendor upgrade replaces the webapp, and the
+        // hotfix's own added files, present in the old webapp, are gone from the new one. A file
+        // the upgraded webapp ships where the plan saw none is taken by the run's own snapshot
+        // (PriorState), so plan-time absence still passes.
         boolean exists = Files.exists(t.target(), LinkOption.NOFOLLOW_LINKS);
         // Issue #55: the snapshot keeps only replaced and deleted files and rollback removes added
         // ones, so an add over an existing file could never be restored.
-        if (t.action() == Manifest.Action.ADD && exists) {
+        if (t.action() == Manifest.Action.ADD && t.existedBefore() && exists) {
           problems.add(
               "add "
                   + t.manifestPath()
@@ -306,7 +308,7 @@ final class HotfixVerifySteps {
         }
         // Issue #56: a replace of a missing path would be created as an add while the manifest
         // promises a snapshot and a restore that cannot exist.
-        if (t.action() == Manifest.Action.REPLACE && !exists) {
+        if (t.action() == Manifest.Action.REPLACE && (!t.existedBefore() || !exists)) {
           problems.add(
               "replace "
                   + t.manifestPath()

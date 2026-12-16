@@ -95,7 +95,7 @@
 
 ## Draft 1.2 amendment — 2026-12-16 (hotfix preflight judges the files at run time; GA review #73)
 
-- §5.3 step 3: the add-over-existing and replace-of-missing checks of `Preflight` read the file system when the step runs. `upgrade --reapply-hotfixes` plans each apply against the old webapp, where the hotfix's added files exist, and runs it after the vendor upgrade has removed them, so the plan-time state refused every hotfix that adds a file.
+- §5.3 step 3: `Preflight` refuses an `add` only when the path existed at plan time and still exists when the step runs, and a `replace` also when the path has gone by then. `upgrade --reapply-hotfixes` plans each apply against the old webapp, where the hotfix's added files exist, and runs it after the vendor upgrade has removed them, so the plan-time state refused every hotfix that adds a file.
 
 ## Draft 1.2 amendment — 2026-12-16 (--reapply-hotfixes is refused with --tomcat-dir; GA review #72)
 
