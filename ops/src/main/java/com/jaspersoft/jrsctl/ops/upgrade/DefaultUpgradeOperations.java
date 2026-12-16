@@ -241,7 +241,9 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
 
   /**
    * ADR-0028: {@code --export} feeds the newdb script and nothing else; a key without an export
-   * names nothing. Usage errors, since the operator asked for a combination that means nothing.
+   * names nothing. Usage errors, since the operator asked for a combination that means nothing;
+   * {@code --reapply-hotfixes} with {@code --tomcat-dir} is a combination not supported yet (exit
+   * 6, GA review #72).
    */
   private static void refuseInconsistentOptions(UpgradeOptions options) {
     if (options.existingExport().isPresent() && options.mode() == Mode.SAMEDB) {
@@ -257,6 +259,18 @@ public final class DefaultUpgradeOperations implements UpgradeOperations {
           UpgradeException.USAGE,
           "--key-alias and --key-password-ref describe an export taken elsewhere; there is none",
           "pass the export with --export <file>");
+    }
+    if (options.reapplyHotfixes() && options.tomcatDir().isPresent()) {
+      // GA review #72: the hotfix runtime writes to the configured installation, not to the
+      // --tomcat-dir Tomcat, so the new server would lack hotfixes recorded as re-applied and the
+      // old installation kept as fallback would be changed; refused until a hotfix plan can
+      // target another Tomcat
+      throw new UpgradeException(
+          UpgradeException.UNSUPPORTED,
+          "--reapply-hotfixes cannot be combined with --tomcat-dir: hotfixes are re-applied to the"
+              + " configured installation, not to the new Tomcat",
+          "upgrade without --reapply-hotfixes (the upgrade points server.tomcatDir at the new"
+              + " Tomcat), then re-apply each hotfix with jrsctl hotfix apply");
     }
     if (options.keyPassword().isPresent() && options.keyAlias().isEmpty()) {
       throw new UpgradeException(

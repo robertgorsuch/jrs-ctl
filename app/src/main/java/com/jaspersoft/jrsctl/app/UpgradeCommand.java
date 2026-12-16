@@ -93,7 +93,8 @@ final class UpgradeCommand implements Callable<Integer> {
   @Option(
       names = "--reapply-hotfixes",
       description =
-          "Re-apply every installed hotfix classified REAPPLICABLE after the vendor upgrade.")
+          "Re-apply every installed hotfix classified REAPPLICABLE after the vendor upgrade;"
+              + " not with --tomcat-dir (exit 6).")
   boolean reapplyHotfixes;
 
   @Option(
