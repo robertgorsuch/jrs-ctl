@@ -442,6 +442,41 @@ class UpgradeStepIdempotencyTest {
   }
 
   /**
+   * GA review #80: once js-ant ran the database may be dropped or half built; a compensation would
+   * restart the server over it, so the failure is fatal for both database steps.
+   */
+  @Test
+  void should_fail_fatally_when_the_database_rebuild_or_reimport_fails() throws Exception {
+    for (String stepId : List.of("rebuild-database", "reimport-full-export")) {
+      try (UpgradeFixture f = UpgradeFixture.create(tmp.resolve(stepId))) {
+        Plan rollback = databaseRollback(f, "r-up-80");
+        Context ctx = start(f, rollback, "r-rb-80");
+        for (Step s : rollback.steps()) {
+          if (s.id().equals(stepId)) {
+            break;
+          }
+          Idempotency.executeOk(s, ctx, f.events::add);
+        }
+        String script = stepId.equals("rebuild-database") ? "js-ant" : "js-import";
+        Path buildomatic = f.installDir.resolve("buildomatic");
+        // overwritten in place, so the shell script keeps its executable bit
+        Files.writeString(
+            buildomatic.resolve(script + ".bat"),
+            "@echo off\r\necho BUILD FAILED\r\nexit /b 1\r\n");
+        Files.writeString(
+            buildomatic.resolve(script + ".sh"), "#!/bin/sh\necho BUILD FAILED\nexit 1\n");
+
+        StepResult result = Idempotency.step(rollback, stepId).execute(ctx, f.events::add);
+
+        assertThat(result).as(stepId).isInstanceOf(StepResult.Failed.class);
+        assertThat(((StepResult.Failed) result).failure())
+            .as(stepId)
+            .isInstanceOf(StepFailure.Fatal.class);
+      }
+    }
+  }
+
+  /**
    * Review finding 3 (2026-10-29): the upgrade takes the edition from the server identity and falls
    * back to the webapp name only when the identity is unknown; the rollback looked at the name
    * alone, so a Pro server deployed as {@code jasperserver} had its database rebuilt with the CE

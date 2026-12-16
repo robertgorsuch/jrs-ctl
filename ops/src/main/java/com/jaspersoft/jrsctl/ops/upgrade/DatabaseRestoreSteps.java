@@ -103,6 +103,14 @@ final class DatabaseRestoreSteps {
       this.in = Objects.requireNonNull(in, "in");
     }
 
+    /**
+     * A failure after the database was touched: not compensated, so the stopped server is not
+     * started over it (GA review #80); the point-B export is the backup the operator needs.
+     */
+    StepResult fatal(String cause, String nextAction) {
+      return Failures.fatal(cause, nextAction, List.of(), List.of(in.set().resolveFullExport()));
+    }
+
     @Override
     public String phase() {
       return Phases.ROLLBACK;
@@ -292,6 +300,7 @@ final class DatabaseRestoreSteps {
         return StepResult.ok();
       }
       Buildomatic b = buildomatic().orElseThrow();
+      boolean first = true;
       for (String step : List.of(DROP_TARGET, CREATE_TARGET, target())) {
         VendorRun run =
             rt.tools()
@@ -302,10 +311,11 @@ final class DatabaseRestoreSteps {
                     rt.config().vendor().sourceToolsJavaHome(),
                     out,
                     Logs.scope(ctx, this));
-        Optional<StepResult> failure = judge(run, step);
+        Optional<StepResult> failure = judge(run, step, first);
         if (failure.isPresent()) {
           return failure.get();
         }
+        first = false;
       }
       return done(
           ctx,
@@ -314,30 +324,41 @@ final class DatabaseRestoreSteps {
               + String.join(" ", DROP_TARGET, CREATE_TARGET, target()));
     }
 
-    private Optional<StepResult> judge(VendorRun run, String step) {
+    /**
+     * GA review #80: once a js-ant target has run, the database may be dropped or half built, and a
+     * compensation would restart the server over it; such a failure is fatal and the operator
+     * finishes the rollback. Only a first command that never started leaves the database as it was.
+     */
+    private Optional<StepResult> judge(VendorRun run, String step, boolean first) {
       return switch (run) {
         case VendorRun.Completed c ->
             c.ok() && c.reported() == VendorRun.Reported.SUCCEEDED
                 ? Optional.empty()
                 : Optional.of(
-                    Failures.recoverable(
+                    fatal(
                         "js-ant " + step + " " + c.summary() + ": " + String.join(" | ", c.tail()),
                         "read the buildomatic log under "
                             + in.installedBuildomatic()
                             + "; the database may be dropped or half initialised, so restore it"
                             + " from your own backup or re-run the rollback once the cause is"
-                            + " fixed"));
+                            + " fixed; the server stays stopped"));
         case VendorRun.TimedOut t ->
             Optional.of(
-                Failures.recoverable(
+                fatal(
                     "js-ant "
                         + step
                         + " did not finish within "
                         + t.timeout().toMinutes()
                         + " minutes",
-                    "check for a hung buildomatic process before re-running the rollback"));
+                    "check for a hung buildomatic process before re-running the rollback; the"
+                        + " server stays stopped"));
         case VendorRun.NotStarted n ->
-            Optional.of(Failures.recoverable(n.reason(), n.remediation()));
+            Optional.of(
+                first
+                    ? Failures.recoverable(n.reason(), n.remediation())
+                    : fatal(
+                        n.reason() + " after js-ant " + DROP_TARGET + " ran",
+                        n.remediation() + "; the database is dropped, so re-run the rollback"));
       };
     }
   }
@@ -404,10 +425,12 @@ final class DatabaseRestoreSteps {
                   out,
                   Logs.scope(ctx, this));
       return switch (run) {
+          // GA review #80: the database was rebuilt empty by the previous step, so any failure here
+          // leaves the server stopped instead of restarting it over a database without content
         case VendorRun.Completed c ->
             c.processed() && c.reported() == VendorRun.Reported.SUCCEEDED
                 ? done(ctx, out, "point-B export re-imported into the rebuilt database")
-                : Failures.recoverable(
+                : fatal(
                     "js-import "
                         + c.summary()
                         + ", so the export may not have been re-imported: "
@@ -416,10 +439,13 @@ final class DatabaseRestoreSteps {
                         + "; the database holds whatever the import got to,"
                         + " and re-running the rollback repeats the import with --update");
         case VendorRun.TimedOut t ->
-            Failures.recoverable(
+            fatal(
                 "js-import did not finish within " + t.timeout().toMinutes() + " minutes",
                 "check for a hung buildomatic process before re-running the rollback");
-        case VendorRun.NotStarted n -> Failures.recoverable(n.reason(), n.remediation());
+        case VendorRun.NotStarted n ->
+            fatal(
+                n.reason() + "; the database was rebuilt empty",
+                n.remediation() + ", then re-run the rollback");
       };
     }
   }
