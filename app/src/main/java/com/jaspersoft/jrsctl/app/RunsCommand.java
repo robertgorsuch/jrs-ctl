@@ -612,7 +612,8 @@ final class RunsCommand implements Runnable {
                   () -> new com.jaspersoft.jrsctl.ops.upgrade.DefaultUpgradeOperations(services),
                   () -> RepositoryOps.open(services),
                   () -> PasswordOps.open(services),
-                  () -> JobsOps.open(services));
+                  () -> JobsOps.open(services),
+                  () -> new com.jaspersoft.jrsctl.ops.smoke.SmokeOperation(services));
           plan = registry.rebuildForRecovery(stored.get().operation(), stored.get().argsJson());
         } catch (RuntimeException e) {
           return ExitCodes.reportPlanningFailure(out, err, global.json(), e);

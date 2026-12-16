@@ -2,12 +2,8 @@ package com.jaspersoft.jrsctl.ops.smoke;
 
 import com.jaspersoft.jrsctl.core.config.ConfigException;
 import com.jaspersoft.jrsctl.core.engine.CancellationToken;
-import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Plan;
 import com.jaspersoft.jrsctl.core.engine.RunIds;
-import com.jaspersoft.jrsctl.core.engine.RunOptions;
-import com.jaspersoft.jrsctl.core.engine.RunOutcome;
-import com.jaspersoft.jrsctl.core.engine.Runner;
 import com.jaspersoft.jrsctl.core.engine.Sleeper;
 import com.jaspersoft.jrsctl.core.event.EventSink;
 import com.jaspersoft.jrsctl.core.secrets.Secret;
@@ -30,7 +26,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -38,23 +33,27 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * {@code jrsctl smoke} (spec §12.2). Invariants: without {@code --mutating} every request is
- * read-only (login, serverInfo, folder listing, report run, scheduler query, export round trip);
- * temporary files live under {@code $JRSCTL_HOME/runs} and are removed afterwards; the only
- * mutation, {@code --mutating}, is a {@link Plan} executed by the engine's {@link Runner} under the
- * run lock so it is journaled and compensated like every other mutation; a missing sample report is
- * a WARN, never a FAIL.
+ * {@code jrsctl smoke} (spec §12.2). Invariants: {@link #run} is read-only (login, serverInfo,
+ * folder listing, report run, scheduler query, export round trip); temporary files live under
+ * {@code $JRSCTL_HOME/runs} and are removed afterwards; a missing sample report is a WARN, never a
+ * FAIL. The one mutation, {@code --mutating}, is not run here: {@link #planMutating} builds its
+ * {@link Plan}, which the caller hands to the same plan executor as every other mutating command
+ * (pending-run gate, confirmation, run lock, recovery, standard exit codes; GA review #44), and
+ * which {@code runs recover} rebuilds from the same key.
  */
 public final class SmokeOperation {
 
   public static final String DEFAULT_REPORT_URI = "/public/Samples/Reports/AllAccounts";
+
+  /** The operation name a stored {@code smoke --mutating} plan carries. */
+  public static final String MUTATING_OPERATION = "smoke.mutating";
+
   static final Duration EXPORT_TIMEOUT = Duration.ofSeconds(60);
   static final Duration POLL_INTERVAL = Duration.ofSeconds(1);
 
   private static final Logger LOG = LoggerFactory.getLogger(SmokeOperation.class);
 
   private final Services services;
-  private final EventSink events;
   private final Sleeper sleeper;
 
   public SmokeOperation(Services services) {
@@ -63,7 +62,8 @@ public final class SmokeOperation {
 
   public SmokeOperation(Services services, EventSink events, Sleeper sleeper) {
     this.services = Objects.requireNonNull(services, "services");
-    this.events = Objects.requireNonNull(events, "events");
+    // the read-only report emits nothing; kept so callers that stream events need not change
+    Objects.requireNonNull(events, "events");
     this.sleeper = Objects.requireNonNull(sleeper, "sleeper");
   }
 
@@ -86,11 +86,11 @@ public final class SmokeOperation {
               identity.version() + " " + identity.edition() + " at " + identity.baseUrl()));
     } catch (JrsUnreachableException e) {
       items.add(ReportItem.fail("server", e.getMessage(), e.remediation()));
-      skipRest(items, options);
+      skipRest(items);
       return SmokeReport.of(items, Optional.empty());
     } catch (ConfigException e) {
       items.add(ReportItem.fail("server", e.getMessage(), e.remediation()));
-      skipRest(items, options);
+      skipRest(items);
       return SmokeReport.of(items, Optional.empty());
     }
     items.add(login(adapter));
@@ -98,21 +98,27 @@ public final class SmokeOperation {
     items.add(report(adapter));
     items.add(scheduler(adapter));
     items.add(export(adapter, cancel));
-    Optional<String> runId = Optional.empty();
-    if (options.mutating()) {
-      String id = RunIds.next(services.clock());
-      runId = Optional.of(id);
-      items.add(mutating(adapter, identity, id, cancel));
-    }
-    return SmokeReport.of(items, runId);
+    return SmokeReport.of(items, Optional.empty());
   }
 
-  private static void skipRest(List<ReportItem> items, SmokeOptions options) {
+  /** A fresh key for {@link #planMutating}: the smoke folder's name and the plan's id. */
+  public String newMutatingKey() {
+    return RunIds.next(services.clock());
+  }
+
+  /**
+   * The {@code smoke --mutating} plan for {@code key}: create {@code /temp/jrsctl-smoke-<key>},
+   * upload and run the bundled report, delete the folder. The same key gives the same plan, which
+   * is how {@code runs recover} rebuilds it.
+   */
+  public Plan planMutating(String key) {
+    Objects.requireNonNull(key, "key");
+    return SmokePlan.build(key, services.adapter().get().identity());
+  }
+
+  private static void skipRest(List<ReportItem> items) {
     for (String name : List.of("login", "repository", "report", "scheduler", "export")) {
       items.add(ReportItem.skip(name, "server unreachable", "fix the server check first"));
-    }
-    if (options.mutating()) {
-      items.add(ReportItem.skip("mutating", "server unreachable", "fix the server check first"));
     }
   }
 
@@ -290,40 +296,6 @@ public final class SmokeOperation {
     } finally {
       deleteQuietly(target);
     }
-  }
-
-  private ReportItem mutating(
-      JrsAdapter adapter, ServerIdentity identity, String runId, CancellationToken cancel) {
-    Plan plan = SmokePlan.build(runId, identity);
-    Context ctx =
-        new Context(
-            runId, services.home(), services.platform(), cancel, Map.of(JrsAdapter.class, adapter));
-    Runner runner = new Runner(services.stateStore().get(), events, services.clock(), sleeper);
-    RunOutcome outcome = runner.run(plan, ctx, plan.fingerprint(), RunOptions.DEFAULT);
-    String folder = SmokePlan.folderUri(runId);
-    return switch (outcome) {
-      case RunOutcome.Succeeded s ->
-          ReportItem.pass(
-              "mutating", "created, ran and removed " + folder + " (run " + runId + ")");
-      case RunOutcome.RolledBack r ->
-          ReportItem.fail(
-              "mutating",
-              r.cause() + " (rolled back, run " + runId + ")",
-              "check the server log; nothing was left under " + folder);
-      case RunOutcome.Failed f ->
-          ReportItem.fail(
-              "mutating",
-              f.cause() + (f.rollbackIncomplete() ? " (rollback incomplete)" : ""),
-              f.nextAction());
-      case RunOutcome.Cancelled c ->
-          ReportItem.fail(
-              "mutating", "cancelled: " + c.reason(), "run jrsctl runs recover " + runId);
-      case RunOutcome.PrecheckFailed p ->
-          ReportItem.fail("mutating", p.stepId() + ": " + p.message(), p.remediation());
-      case RunOutcome.FingerprintMismatch m ->
-          ReportItem.fail(
-              "mutating", "fingerprint changed: " + m.changedKeys(), "re-run smoke --mutating");
-    };
   }
 
   private Path tempFile(String prefix, String suffix) throws IOException {

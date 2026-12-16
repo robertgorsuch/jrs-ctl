@@ -1,9 +1,10 @@
 package com.jaspersoft.jrsctl.ops.smoke;
 
 /**
- * Flags for {@code smoke} (spec §12.2). Invariant: without {@code mutating} the operation sends no
- * repository-changing request; with it, the only mutations happen inside the smoke {@code Plan}.
+ * Flags for the read-only {@code smoke} report (spec §12.2). Invariant: the report sends no
+ * repository-changing request; {@code --mutating} is a separate plan ({@link
+ * SmokeOperation#planMutating}), so it has no flag here.
  */
-public record SmokeOptions(boolean mutating) {
-  public static final SmokeOptions DEFAULT = new SmokeOptions(false);
+public record SmokeOptions() {
+  public static final SmokeOptions DEFAULT = new SmokeOptions();
 }

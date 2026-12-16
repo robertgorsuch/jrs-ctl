@@ -14,6 +14,7 @@ import com.jaspersoft.jrsctl.ops.hotfix.HotfixOperations;
 import com.jaspersoft.jrsctl.ops.jobs.JobsOperations;
 import com.jaspersoft.jrsctl.ops.passwords.PasswordOperations;
 import com.jaspersoft.jrsctl.ops.repository.RepositoryOperations;
+import com.jaspersoft.jrsctl.ops.smoke.SmokeOperation;
 import com.jaspersoft.jrsctl.ops.upgrade.UpgradeOperations;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -51,10 +52,12 @@ public final class PlanRegistry {
   public static final String PASSWORDS_MIGRATE = PasswordOperations.MIGRATE_OPERATION;
   public static final String JOBS_PAUSE = JobsOperations.PAUSE_OPERATION;
   public static final String JOBS_RESUME = JobsOperations.RESUME_OPERATION;
+  public static final String SMOKE_MUTATING = SmokeOperation.MUTATING_OPERATION;
 
   private final Map<String, Function<JsonNode, Plan>> builders = new LinkedHashMap<>();
   private final Map<String, Function<JsonNode, Plan>> recoveryBuilders = new LinkedHashMap<>();
 
+  /** As the full constructor, without {@code smoke --mutating}: rebuilding one fails. */
   public PlanRegistry(
       Supplier<HotfixOperations> hotfix,
       Supplier<ExportImportOperations> exim,
@@ -62,6 +65,27 @@ public final class PlanRegistry {
       Supplier<RepositoryOperations> repository,
       Supplier<PasswordOperations> passwords,
       Supplier<JobsOperations> jobs) {
+    this(
+        hotfix,
+        exim,
+        upgrade,
+        repository,
+        passwords,
+        jobs,
+        () -> {
+          throw new IllegalStateException("smoke --mutating is not available here");
+        });
+  }
+
+  public PlanRegistry(
+      Supplier<HotfixOperations> hotfix,
+      Supplier<ExportImportOperations> exim,
+      Supplier<UpgradeOperations> upgrade,
+      Supplier<RepositoryOperations> repository,
+      Supplier<PasswordOperations> passwords,
+      Supplier<JobsOperations> jobs,
+      Supplier<SmokeOperation> smoke) {
+    Objects.requireNonNull(smoke, "smoke");
     Objects.requireNonNull(hotfix, "hotfix");
     Objects.requireNonNull(exim, "exim");
     Objects.requireNonNull(upgrade, "upgrade");
@@ -90,6 +114,7 @@ public final class PlanRegistry {
             jobs.get()
                 .planResume(new JobsOperations.ResumeOptions(Path.of(required(args, "from")))));
     builders.put(UPGRADE_TEST, args -> upgrade.get().planTest(upgradeOptions(args)));
+    builders.put(SMOKE_MUTATING, args -> smoke.get().planMutating(required(args, "key")));
     builders.put(
         UPGRADE_ROLLBACK,
         args ->
@@ -134,6 +159,13 @@ public final class PlanRegistry {
               ? exim.get().planImportRecovering(importOptions(args), recorded.toString())
               : exim.get().planImport(importOptions(args));
         });
+  }
+
+  /** The argument document of a {@code smoke --mutating} plan: its key. */
+  public static String smokeMutatingArgs(String key) {
+    ObjectNode args = Json.mapper().createObjectNode();
+    args.put("key", Objects.requireNonNull(key, "key"));
+    return args.toString();
   }
 
   public Plan rebuild(String operation, String argsJson) {

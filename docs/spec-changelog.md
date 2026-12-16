@@ -3,6 +3,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (hotfix rollback refuses changed files and a missing database.type; GA review #85, #86)
 
 - §8.4: `hotfix rollback` planning refuses (exit 2) when an owned file no longer holds the hash the newest hotfix of the chain left there, and when the hotfix has SQL rollback scripts but `database.type` is not set. Before, the first silently undid later changes and the second skipped the SQL rollback and reported success.
+## Draft 1.2 amendment — 2026-12-16 (smoke --mutating goes through the plan executor; GA review #44)
+
+- §12.2: `smoke --mutating` is a stored plan (`smoke.mutating`) run through the shared executor after the read-only checks pass: pending-run gate, confirmation, `--plan`, run lock, `runs recover`, and the run's exit codes. Before, it ran its own `Runner`, so an interrupted smoke blocked every mutating command without being recoverable, and it exited only 0 or 2. The folder is `/temp/jrsctl-smoke-<key>`.
+
 ## Draft 1.2 amendment — 2026-12-16 (the customization registry follows --tomcat-dir; GA review #87)
 
 - §10.2 step 15: after `PointConfigAtTarget`, a run with `--tomcat-dir` re-keys the customization registry from the old Tomcat to the new one (`move-customization-registry`), and `upgrade rollback` moves it back. A row's snapshot is found through its stored reference, not a hash of its current path.
