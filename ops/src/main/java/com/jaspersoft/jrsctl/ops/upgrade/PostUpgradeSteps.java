@@ -5,6 +5,7 @@ import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.EventSink;
+import com.jaspersoft.jrsctl.core.platform.Trees;
 import com.jaspersoft.jrsctl.core.secrets.SecretException;
 import com.jaspersoft.jrsctl.ops.db.JdbcConnector;
 import com.jaspersoft.jrsctl.ops.db.JdbcException;
@@ -12,7 +13,6 @@ import com.jaspersoft.jrsctl.ops.db.JdbcSettings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -103,11 +103,11 @@ final class PostUpgradeSteps {
           continue;
         }
         long removed = 0;
-        try (Stream<Path> walk = Files.walk(dir)) {
-          List<Path> entries =
-              walk.filter(p -> !p.equals(dir)).sorted(Comparator.reverseOrder()).toList();
-          for (Path entry : entries) {
-            Files.delete(entry);
+        // GHSA-qm83 group 47: each child goes through Trees, which removes a junction or link as
+        // a link and never empties the folder it points at
+        try (Stream<Path> walk = Files.list(dir)) {
+          for (Path entry : walk.toList()) {
+            Trees.deleteRecursively(entry);
             removed++;
           }
         } catch (IOException e) {

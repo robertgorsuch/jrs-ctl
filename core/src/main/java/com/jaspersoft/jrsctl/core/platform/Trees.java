@@ -11,9 +11,12 @@ import java.nio.file.attribute.BasicFileAttributes;
 
 /**
  * Directory-tree removal shared by staging, snapshot, bundle and archive clean-up (review finding
- * 1.19). Invariants: a missing tree is not an error; symbolic links are removed, never followed; a
- * Windows read-only attribute is cleared and the delete retried once, so a vendor file that ships
- * read-only cannot pin a whole tree; any other failure propagates with the offending path.
+ * 1.19). Invariants: a missing tree is not an error; symbolic links are removed, never followed;
+ * NTFS junctions and other directory reparse points are removed as links and never descended into,
+ * the root included, so a junction to a folder outside the tree cannot have that folder emptied
+ * (GHSA-qm83, GA review group 47); a Windows read-only attribute is cleared and the delete retried
+ * once, so a vendor file that ships read-only cannot pin a whole tree; any other failure propagates
+ * with the offending path.
  */
 public final class Trees {
 
@@ -26,6 +29,19 @@ public final class Trees {
     Files.walkFileTree(
         dir,
         new SimpleFileVisitor<>() {
+          @Override
+          public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attrs)
+              throws IOException {
+            // Windows reports a junction (a mount-point reparse point) as a directory that is also
+            // "other"; walking into it would delete the files of the folder it points at. Remove
+            // the link itself: deleting a junction never touches its target.
+            if (attrs.isOther()) {
+              delete(directory);
+              return FileVisitResult.SKIP_SUBTREE;
+            }
+            return FileVisitResult.CONTINUE;
+          }
+
           @Override
           public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
               throws IOException {
