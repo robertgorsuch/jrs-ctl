@@ -24,7 +24,9 @@ import java.util.function.Supplier;
  * ctx.service(JrsAdapter.class)} exactly when they need it. Invariants: every call delegates to
  * {@code supplier.get()}, so a memoising supplier connects once and a failing one surfaces its
  * {@link com.jaspersoft.jrsctl.jrs.api.JrsUnreachableException} at the step that needed the server,
- * where it is classified by that step; nothing is cached here.
+ * where it is classified by that step; nothing is cached here. Every method the interface gives a
+ * default for is overridden too, so the delegate's own version runs: the cancel-aware download and
+ * upload above all, whose defaults ignore the cancel signal (GA review #56).
  */
 public final class DeferredJrsAdapter implements JrsAdapter {
 
@@ -69,8 +71,25 @@ public final class DeferredJrsAdapter implements JrsAdapter {
   }
 
   @Override
+  public Path downloadExport(
+      Handles.ExportHandle handle, Path target, java.util.function.BooleanSupplier cancelled) {
+    return adapter().downloadExport(handle, target, cancelled);
+  }
+
+  @Override
   public Handles.ImportHandle startImport(ImportRequest request, Path archive) {
     return adapter().startImport(request, archive);
+  }
+
+  @Override
+  public Handles.ImportHandle startImport(
+      ImportRequest request, Path archive, java.util.function.BooleanSupplier cancelled) {
+    return adapter().startImport(request, archive, cancelled);
+  }
+
+  @Override
+  public List<String> listJobIds() {
+    return adapter().listJobIds();
   }
 
   @Override
