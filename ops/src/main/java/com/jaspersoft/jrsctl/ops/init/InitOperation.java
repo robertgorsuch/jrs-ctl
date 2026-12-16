@@ -5,6 +5,7 @@ import com.jaspersoft.jrsctl.core.config.ConfigWriter;
 import com.jaspersoft.jrsctl.core.platform.InstallScan;
 import com.jaspersoft.jrsctl.core.platform.LinuxInit;
 import com.jaspersoft.jrsctl.core.platform.NaturalOrder;
+import com.jaspersoft.jrsctl.core.platform.PathMentions;
 import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.platform.ProcessRunner;
 import com.jaspersoft.jrsctl.core.platform.ServiceConfig;
@@ -808,16 +809,9 @@ public final class InitOperation {
 
   /** Whether any line names a path under {@code tomcatDir}, either separator, either case. */
   static boolean mentions(List<String> lines, Path tomcatDir) {
-    String dir =
-        tomcatDir
-            .toAbsolutePath()
-            .normalize()
-            .toString()
-            .replace('/', '\\')
-            .toLowerCase(Locale.ROOT);
-    return lines.stream()
-        .map(l -> l.replace('/', '\\').toLowerCase(Locale.ROOT))
-        .anyMatch(l -> l.contains(dir));
+    // GHSA-qm83 group 48: at path boundaries, so C:\\Tomcat does not claim C:\\Tomcat9's service
+    String dir = tomcatDir.toAbsolutePath().normalize().toString();
+    return lines.stream().anyMatch(l -> PathMentions.mentions(l, dir));
   }
 
   /**
