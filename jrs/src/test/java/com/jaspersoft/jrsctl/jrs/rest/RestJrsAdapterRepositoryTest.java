@@ -186,20 +186,23 @@ class RestJrsAdapterRepositoryTest {
     assertThat(out).doesNotExist();
   }
 
+  /** GA review #45: the folder is created at its own URI, whatever its label says. */
   @Test
-  void should_post_folder_descriptor_to_parent_when_creating_folder() {
+  void should_put_folder_descriptor_at_its_exact_uri_when_creating_folder() {
     AdapterFixture f = new AdapterFixture(wm, Config.AuthMode.BASIC);
     wm.stubFor(
-        post(urlPathEqualTo(f.path("/rest_v2/resources/temp")))
+        put(urlPathEqualTo(f.path("/rest_v2/resources/temp/jrsctl-smoke-r1")))
             .willReturn(aResponse().withStatus(201)));
 
-    f.adapter.createFolder("/temp/jrsctl", "jrsctl");
+    f.adapter.createFolder("/temp/jrsctl-smoke-r1", "jrsctl smoke");
 
     wm.verify(
-        postRequestedFor(urlPathEqualTo(f.path("/rest_v2/resources/temp")))
+        putRequestedFor(urlPathEqualTo(f.path("/rest_v2/resources/temp/jrsctl-smoke-r1")))
+            .withQueryParam("createFolders", equalTo("true"))
             .withHeader("Content-Type", equalTo("application/repository.folder+json"))
-            .withRequestBody(matchingJsonPath("$.label", equalTo("jrsctl")))
+            .withRequestBody(matchingJsonPath("$.label", equalTo("jrsctl smoke")))
             .withRequestBody(matchingJsonPath("$.description")));
+    wm.verify(0, postRequestedFor(urlPathEqualTo(f.path("/rest_v2/resources/temp"))));
   }
 
   @Test

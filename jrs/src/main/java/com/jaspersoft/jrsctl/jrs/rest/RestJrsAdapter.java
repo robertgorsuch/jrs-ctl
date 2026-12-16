@@ -1216,13 +1216,16 @@ public final class RestJrsAdapter implements JrsAdapter {
     Objects.requireNonNull(folderUri, "folderUri");
     Objects.requireNonNull(label, "label");
     ensureSession();
-    String parent = parentOf(folderUri);
-    String path = RESOURCES + RestClient.encodePath(parent) + "?createFolders=true";
+    // PUT to the exact URI: a POST to the parent lets the server derive the folder's id from the
+    // label, so "jrsctl smoke" became /temp/jrsctl_smoke and the delete of folderUri missed it
+    // (GA review #45)
+    String path =
+        RESOURCES + RestClient.encodePath(stripTrailingSlash(folderUri)) + "?createFolders=true";
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("label", label);
     body.put("description", "created by jrsctl smoke");
     String json = Json.write(body);
-    client.require2xx(client.post(path, FOLDER_TYPE, json), "POST", path);
+    client.require2xx(client.put(path, FOLDER_TYPE, json), "PUT", path);
   }
 
   @Override
