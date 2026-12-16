@@ -100,7 +100,7 @@ class UpgradePlanTest {
       assertThat(skipping.summary().warnings())
           .contains(DefaultUpgradeOperations.SKIP_LOCKED_FILES_WARNING);
       assertThat(DefaultUpgradeOperations.SKIP_LOCKED_FILES_WARNING)
-          .contains("--skip-locked-files");
+          .contains("Locked files are always left out");
       assertThat(plain.summary().warnings())
           .doesNotContain(DefaultUpgradeOperations.SKIP_LOCKED_FILES_WARNING);
       assertThat(skipping.fingerprint().inputs()).containsEntry("skipLockedFiles", "true");

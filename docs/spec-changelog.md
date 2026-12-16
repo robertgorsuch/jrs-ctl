@@ -1,5 +1,8 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-16 (the webapp backup always leaves locked files out; ADR-0074)
+
+- §10.2 step 6, §10.4: locked files are always left out of the webapp backup and listed in `<archive>.skipped`; `--skip-locked-files` and `--no-skip-locked-files` are accepted and ignored (the latter with a warning), so the synopsis no longer lists them.
 ## Draft 1.2 amendment — 2026-12-15 (spec brought in line with the code; GA review #92, #300, #431)
 
 - §12.3: `selfcheck` checks the runtime version, the bundled version and config-schema resources, the platform and the native-library directory. It does not hash the image's jars against a manifest, check the key ring or open `state.db`; the earlier text promised that and the 3.0.0 build never did it.
