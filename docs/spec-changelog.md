@@ -16,6 +16,11 @@
 - `upgrade`: with `--key-password-ref`, a new step `scrub-key-password` (vendor-upgrade phase, after `run-vendor-upgrade` and `import-events`) removes the key password jrsctl wrote into the target's `default_master.properties`. The database password stays, as the vendor buildomatic needs it; the plan warning names it.
 - `write-master-properties` never takes a file that already carries jrsctl's override header as the vendor's original (a resumed run, or a package an interrupted run staged): only the part above the header is kept, and none when that part is blank.
 - `upgrade --test` and a vendor-phase rollback remove the `build_conf` (or `build_conf/default`) folder the vendor rendered from the staged file when it did not exist before the run, and warn naming it when it did.
+## Draft 1.2 amendment — 2026-12-16 (hotfix bundle and key ring parsing; GHSA-7g9m groups 137, 268, 269)
+
+- `keys list` and every signature check skip a trusted key file that does not decode, with a warning naming it, instead of failing as a whole.
+- Hotfix manifests: `sql[].file`, `sql[].rollbackFile` and `checks[].file` obey the same path rules as `files[].path` (no `..`, no absolute path, no drive letter).
+- A bundle `SIGNATURE` over 4 KiB is not read; it counts as present but invalid (exit 7).
 
 ## Draft 1.2 amendment — 2026-12-16 (a failed passwords dry run is a refusal; GA review group 118)
 

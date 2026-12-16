@@ -50,14 +50,14 @@
         "required": ["db", "file", "sha256", "idempotent"],
         "properties": {
           "db": { "type": "string", "enum": ["postgresql", "mysql", "oracle", "mssql", "db2"] },
-          "file": { "type": "string", "pattern": "^sql/.+\\.sql$" },
+          "file": { "type": "string", "pattern": "^sql/(?!.*\\.\\.).+\\.sql$" },
           "sha256": { "$ref": "#/$defs/sha256" },
           "idempotent": {
             "type": "boolean",
             "const": true,
             "description": "Both file and rollbackFile must be idempotent: an interrupted step is re-executed by 'runs recover --resume', and a compensation is re-run until it succeeds."
           },
-          "rollbackFile": { "type": "string", "pattern": "^sql/.+\\.sql$" },
+          "rollbackFile": { "type": "string", "pattern": "^sql/(?!.*\\.\\.).+\\.sql$" },
           "rollbackSha256": { "$ref": "#/$defs/sha256" }
         }
       }
@@ -69,7 +69,7 @@
         "additionalProperties": false,
         "required": ["file", "sha256"],
         "properties": {
-          "file": { "type": "string", "pattern": "^checks/.+\\.json$" },
+          "file": { "type": "string", "pattern": "^checks/(?!.*\\.\\.).+\\.json$" },
           "sha256": { "$ref": "#/$defs/sha256" }
         }
       }

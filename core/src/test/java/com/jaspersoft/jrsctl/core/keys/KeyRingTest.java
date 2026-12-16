@@ -136,4 +136,25 @@ class KeyRingTest {
     assertThatThrownBy(() -> ring.add("bad name!", Ed25519.generate().getPublic()))
         .isInstanceOf(IllegalArgumentException.class);
   }
+
+  /**
+   * GHSA-7g9m group 137: a PEM file copied into keys/trusted by hand is skipped, and the other
+   * trusted keys still list and verify.
+   */
+  @Test
+  void should_skip_a_malformed_key_file_and_keep_the_others_when_listing() throws Exception {
+    KeyRing ring = new KeyRing(new JrsctlHome(tmp), Optional.empty());
+    KeyPair pair = Ed25519.generate();
+    ring.add("good", pair.getPublic());
+    java.nio.file.Files.writeString(
+        new JrsctlHome(tmp).trustedKeys().resolve("bad.pub"),
+        "-----BEGIN PUBLIC KEY-----\nnot base64 at all!\n-----END PUBLIC KEY-----\n",
+        StandardCharsets.US_ASCII);
+    byte[] data = "manifest".getBytes(StandardCharsets.UTF_8);
+
+    assertThat(ring.list()).extracting(KeyRing.TrustedKey::name).containsExactly("good");
+    assertThat(ring.verify(data, Ed25519.sign(pair.getPrivate(), data)))
+        .map(KeyRing.TrustedKey::name)
+        .contains("good");
+  }
 }

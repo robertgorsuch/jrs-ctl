@@ -148,6 +148,14 @@ public final class ManifestValidator {
     }
     for (Manifest.SqlEntry s : m.sql()) {
       String where = "sql[" + s.file() + "]";
+      // GHSA-7g9m group 268: bundle paths obey the same rules as install paths, so
+      // "sql/../../common/fix.sql" cannot name a file outside the unpacked bundle
+      HotfixPaths.pathProblems(s.file()).forEach(p -> problems.add(where + ": file: " + p));
+      s.rollbackFile()
+          .ifPresent(
+              r ->
+                  HotfixPaths.pathProblems(r)
+                      .forEach(p -> problems.add(where + ": rollbackFile: " + p)));
       if (!s.idempotent()) {
         problems.add(
             where
@@ -169,6 +177,8 @@ public final class ManifestValidator {
       }
     }
     for (Manifest.CheckFile c : m.checks()) {
+      HotfixPaths.pathProblems(c.file())
+          .forEach(p -> problems.add("checks[" + c.file() + "]: " + p));
       if (c.sha256().isEmpty()) {
         problems.add("checks[" + c.file() + "]: sha256 is required");
       }
