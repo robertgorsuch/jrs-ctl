@@ -560,11 +560,22 @@ public final class ConfigLoader {
   }
 
   private static URI uri(String key, String value) {
+    URI uri;
     try {
-      return new URI(value);
+      uri = new URI(value);
     } catch (URISyntaxException e) {
-      throw invalid(key, "is not a valid URI (" + e.getReason() + ")");
+      // the reason quotes the input, which may carry user:password@: it is not repeated
+      throw invalid(key, "is not a valid URI");
     }
+    // GHSA-p493 group 100: user:password@host would reach logs and run records in clear; the
+    // credentials belong in server.auth, whose password is a secret reference
+    if (uri.getRawUserInfo() != null) {
+      throw invalid(
+          key,
+          "must not carry a user name or password (user:password@host); put them in server.auth"
+              + " (username and passwordRef)");
+    }
+    return uri;
   }
 
   private static Path path(String key, String value, Map<String, String> env) {

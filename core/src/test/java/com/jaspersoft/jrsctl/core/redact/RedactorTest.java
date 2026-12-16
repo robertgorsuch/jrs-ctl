@@ -90,6 +90,20 @@ class RedactorTest {
         .isEqualTo("{\"password\": \"[redacted]\"}");
   }
 
+  /** GHSA-p493 group 100: credentials inside a URL or an Oracle thin JDBC URL. */
+  @Test
+  void should_mask_url_user_info_and_oracle_thin_credentials_when_nothing_is_registered() {
+    assertThat(redactor.redact("GET https://admin:hunter2@jrs.example.com/jasperserver-pro"))
+        .isEqualTo("GET https://admin:[redacted]@jrs.example.com/jasperserver-pro");
+    assertThat(redactor.redact("dbUrl=jdbc:oracle:thin:jasper/S3cret!@db.example:1521/ORCL"))
+        .isEqualTo("dbUrl=jdbc:oracle:thin:jasper/[redacted]@db.example:1521/ORCL");
+    assertThat(redactor.redact("https://jrs.example.com:8443/jasperserver-pro/rest_v2"))
+        .as("a port is not a password")
+        .isEqualTo("https://jrs.example.com:8443/jasperserver-pro/rest_v2");
+    assertThat(redactor.redact("jdbc:postgresql://db:5432/jasperserver"))
+        .isEqualTo("jdbc:postgresql://db:5432/jasperserver");
+  }
+
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
   @Test

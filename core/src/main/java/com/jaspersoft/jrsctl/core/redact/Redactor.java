@@ -88,7 +88,11 @@ public final class Redactor {
           Pattern.compile("(?i)((?:keystorepasswd|storepass|keypass)\\s+)" + QUOTED_OR_BARE),
           Pattern.compile("(?i)((?:JSESSIONID)[\"']?\\s*[=:]\\s*)([^\\s;,\"']+)"),
           Pattern.compile("(?i)(authorization[\"']?\\s*[:=]\\s*)(\"[^\"]*\"|'[^']*'|[^\\r\\n]+)"),
-          Pattern.compile("(?i)(\\bBearer\\s+)([A-Za-z0-9\\-._~+/]+=*)"));
+          Pattern.compile("(?i)(\\bBearer\\s+)([A-Za-z0-9\\-._~+/]+=*)"),
+          // GHSA-p493 group 100: user:password@ in a URL, and Oracle's thin
+          // jdbc:oracle:thin:user/password@host form (default_master.properties, JDBC URLs)
+          Pattern.compile("(?i)(\\b[a-z][a-z0-9+.-]*://[^/\\s:@\"'<>]+:)([^@\\s/\"'<>]+)(?=@)"),
+          Pattern.compile("(?i)(\\bjdbc:oracle:[a-z]+:[^/\\s@:\"'<>]+/)([^@\\s\"'<>]+)(?=@)"));
 
   private static final String MASK_REPLACEMENT = Matcher.quoteReplacement(MASK);
 
