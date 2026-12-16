@@ -65,6 +65,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (the database restore uses the adopted export's key; GA review #79)
+
+- §10: `adopt-full-export` records the `--key-alias` and the `--key-password-ref` reference with the export (never the password), and `reimport-full-export` passes them to `js-import` as `--keyalias` and `--keypass`; the database steps' precheck resolves the reference before the database is dropped. Without them an export encrypted with its own key failed to import on restore. A record written by an earlier version has neither and is read as before.
+
 ## Draft 1.2 amendment — 2026-12-16 (a failed database rebuild is fatal; GA review #80)
 
 - §10: `rebuild-database` and `reimport-full-export` return a fatal failure once a buildomatic command has run. They returned a recoverable one, so the Runner compensated the restore, restarted the upgraded server over a dropped or half-built database and exited 3; now the server stays stopped and the run exits 4 naming the point-B export.

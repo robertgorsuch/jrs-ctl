@@ -773,6 +773,80 @@ class UpgradeStepIdempotencyTest {
   }
 
   /**
+   * GA review #79: the database restore re-imports an adopted export with the key alias and key
+   * password the upgrade adopted it with; the record holds the reference, never the password.
+   */
+  @Test
+  void should_reimport_an_adopted_export_with_its_key_alias_and_key_password() throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      String password = f.fake.env.get("JRS_PASSWORD");
+      Path export = f.fakeExport("earlier.zip");
+      Plan plan =
+          f.ops()
+              .planUpgrade(
+                  newdb(f)
+                      .withExistingExport(export)
+                      .withKeyAlias("sharedKey")
+                      .withKeyPassword(SecretRef.parse("env:JRS_PASSWORD")));
+      assertThat(f.run(plan, "r-up-79", RunOptions.DEFAULT))
+          .as(String.join("\n", f.logs()))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      SnapshotSet set = SnapshotSet.of(f.fake.home, "r-up-79", f.os);
+      assertThat(UpgradeFixture.read(set.externalRecord()))
+          .contains("keyAlias=sharedKey")
+          .contains("keyPasswordRef=env:JRS_PASSWORD")
+          .doesNotContain(password);
+
+      Plan rollback = f.ops().planRollback("r-up-79", new RollbackOptions(RollbackPoint.B, true));
+      Context ctx = start(f, rollback, "r-rb-79");
+      Idempotency.runUpTo(rollback, ctx, "reimport-full-export", f.events::add);
+
+      String vendorLog = f.vendorLogText();
+      String importLine =
+          vendorLog.lines().filter(l -> l.contains("js-import")).reduce((a, b) -> b).orElseThrow();
+      assertThat(importLine).contains("--keyalias sharedKey").contains("--keypass");
+      assertThat(f.logs()).noneMatch(m -> m.contains(password));
+    }
+  }
+
+  /** GA review #79: an unresolvable key password stops the restore before the database drops. */
+  @Test
+  void should_fail_rebuild_database_precheck_when_the_key_password_cannot_be_resolved()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      Path export = f.fakeExport("earlier.zip");
+      Plan plan =
+          f.ops()
+              .planUpgrade(
+                  newdb(f)
+                      .withExistingExport(export)
+                      .withKeyAlias("sharedKey")
+                      .withKeyPassword(SecretRef.parse("env:JRS_PASSWORD")));
+      assertThat(f.run(plan, "r-up-79u", RunOptions.DEFAULT))
+          .isInstanceOf(RunOutcome.Succeeded.class);
+      SnapshotSet set = SnapshotSet.of(f.fake.home, "r-up-79u", f.os);
+      Files.writeString(
+          set.externalRecord(),
+          UpgradeFixture.read(set.externalRecord())
+              .replace("env:JRS_PASSWORD", "env:JRSCTL_TEST_UNSET_79"),
+          StandardCharsets.UTF_8);
+      Plan rollback = f.ops().planRollback("r-up-79u", new RollbackOptions(RollbackPoint.B, true));
+      Context ctx = start(f, rollback, "r-rb-79u");
+      for (Step s : rollback.steps()) {
+        if (s.id().equals("rebuild-database")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+
+      CheckResult pre = Idempotency.step(rollback, "rebuild-database").precheck(ctx);
+
+      assertThat(pre).isInstanceOf(CheckResult.Fail.class);
+      assertThat(((CheckResult.Fail) pre).message()).contains("env:JRSCTL_TEST_UNSET_79");
+    }
+  }
+
+  /**
    * Review §1.4: buildomatic finds the keystore through {@code keystore.init.properties}; a fresh
    * target package has none, and the vendor scripts then create a new keystore (setup.xml {@code
    * create-ks}) and the repository's passwords become undecryptable.

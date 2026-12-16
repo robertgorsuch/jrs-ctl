@@ -9,7 +9,9 @@ import com.jaspersoft.jrsctl.core.engine.Context;
 import com.jaspersoft.jrsctl.core.engine.Step;
 import com.jaspersoft.jrsctl.core.engine.StepResult;
 import com.jaspersoft.jrsctl.core.event.EventSink;
+import com.jaspersoft.jrsctl.core.secrets.Secret;
 import com.jaspersoft.jrsctl.core.secrets.SecretException;
+import com.jaspersoft.jrsctl.core.secrets.SecretRef;
 import com.jaspersoft.jrsctl.jrs.api.BrokenDependencies;
 import com.jaspersoft.jrsctl.jrs.api.ImportRequest;
 import com.jaspersoft.jrsctl.jrs.vendor.Buildomatic;
@@ -103,6 +105,15 @@ final class DatabaseRestoreSteps {
       this.in = Objects.requireNonNull(in, "in");
     }
 
+    /** The adopted export's record, when the upgrade adopted one; empty when unreadable too. */
+    Optional<SnapshotSet.ExternalExport> adopted() {
+      try {
+        return in.set().externalExport();
+      } catch (IOException e) {
+        return Optional.empty();
+      }
+    }
+
     /**
      * A failure after the database was touched: not compensated, so the stopped server is not
      * started over it (GA review #80); the point-B export is the backup the operator needs.
@@ -187,6 +198,20 @@ final class DatabaseRestoreSteps {
       }
       try {
         Optional<SnapshotSet.ExternalExport> external = in.set().externalExport();
+        // GA review #79: the key password must resolve before the database is dropped
+        Optional<SecretRef> keyPassword = external.flatMap(SnapshotSet.ExternalExport::keyPassword);
+        if (keyPassword.isPresent()) {
+          try (Secret ignored = rt.services().secrets().resolve(keyPassword.get())) {
+            // resolvable; the value is read again by reimport-full-export
+          } catch (SecretException e) {
+            return CheckResult.fail(
+                "cannot resolve the key password "
+                    + keyPassword.get().render()
+                    + " the export was adopted with: "
+                    + e.getMessage(),
+                "fix " + keyPassword.get().render() + " before the database is rebuilt");
+          }
+        }
         if (external.isPresent()) {
           if (!rt.files().sha256(external.get().path()).equals(external.get().sha256())) {
             return CheckResult.fail(
@@ -400,7 +425,10 @@ final class DatabaseRestoreSteps {
           false,
           Optional.empty(),
           Optional.empty(),
-          BrokenDependencies.FAIL);
+          BrokenDependencies.FAIL,
+          adopted().flatMap(SnapshotSet.ExternalExport::keyAlias),
+          Optional.empty(),
+          false);
     }
 
     @Override
@@ -415,15 +443,36 @@ final class DatabaseRestoreSteps {
         return StepResult.ok();
       }
       Buildomatic b = buildomatic().orElseThrow();
-      VendorRun run =
-          rt.tools()
-              .importArchive(
-                  b,
-                  request(),
-                  Optional.empty(),
-                  rt.config().vendor().sourceToolsJavaHome(),
-                  out,
-                  Logs.scope(ctx, this));
+      // GA review #79: an adopted export encrypted with its own key is imported with the alias and
+      // key password the upgrade adopted it with; the password is resolved here, never stored
+      Optional<SecretRef> keyPassword = adopted().flatMap(SnapshotSet.ExternalExport::keyPassword);
+      Optional<Secret> keypass = Optional.empty();
+      VendorRun run;
+      try {
+        if (keyPassword.isPresent()) {
+          keypass = Optional.of(rt.services().secrets().resolve(keyPassword.get()));
+        }
+        run =
+            rt.tools()
+                .importArchive(
+                    b,
+                    request(),
+                    Optional.empty(),
+                    keypass,
+                    rt.config().vendor().sourceToolsJavaHome(),
+                    out,
+                    Logs.scope(ctx, this));
+      } catch (SecretException e) {
+        return fatal(
+            "cannot resolve the key password "
+                + keyPassword.orElseThrow().render()
+                + ": "
+                + e.getMessage()
+                + "; the database was rebuilt empty",
+            "fix " + keyPassword.orElseThrow().render() + ", then re-run the rollback");
+      } finally {
+        keypass.ifPresent(Secret::close);
+      }
       return switch (run) {
           // GA review #80: the database was rebuilt empty by the previous step, so any failure here
           // leaves the server stopped instead of restarting it over a database without content

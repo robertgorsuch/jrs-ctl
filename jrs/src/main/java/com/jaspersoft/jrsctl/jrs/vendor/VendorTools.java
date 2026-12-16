@@ -261,8 +261,19 @@ public final class VendorTools {
    * names a source keystore, the keystore options are appended (see {@link #keystoreArgs}).
    */
   public static List<String> importArgs(ImportRequest request, Optional<Secret> storepass) {
+    return importArgs(request, storepass, Optional.empty());
+  }
+
+  /**
+   * As {@link #importArgs(ImportRequest, Optional)}, with {@code --keypass} after {@code
+   * --keyalias} when {@code keypass} is present: the password of the key an export was encrypted
+   * with (GA review #79). The caller registers it with the redactor, as for {@code storepass}.
+   */
+  public static List<String> importArgs(
+      ImportRequest request, Optional<Secret> storepass, Optional<Secret> keypass) {
     Objects.requireNonNull(request, "request");
     Objects.requireNonNull(storepass, "storepass");
+    Objects.requireNonNull(keypass, "keypass");
     List<String> args = new ArrayList<>();
     args.add(VendorFlags.INPUT_ZIP);
     args.add(request.archive().toString());
@@ -298,6 +309,16 @@ public final class VendorTools {
             alias -> {
               args.add(VendorFlags.KEYALIAS);
               args.add(alias);
+              keypass.ifPresent(
+                  k -> {
+                    args.add(VendorFlags.KEYPASS);
+                    char[] chars = k.chars();
+                    try {
+                      args.add(new String(chars));
+                    } finally {
+                      Arrays.fill(chars, '\0');
+                    }
+                  });
             });
     request
         .organization()
@@ -358,10 +379,26 @@ public final class VendorTools {
       Optional<Path> javaHome,
       EventSink sink,
       LogScope scope) {
+    return importArchive(buildomatic, request, storepass, Optional.empty(), javaHome, sink, scope);
+  }
+
+  /** As above, passing {@code keypass} as {@code --keypass} with the request's key alias. */
+  public VendorRun importArchive(
+      Buildomatic buildomatic,
+      ImportRequest request,
+      Optional<Secret> storepass,
+      Optional<Secret> keypass,
+      Optional<Path> javaHome,
+      EventSink sink,
+      LogScope scope) {
     storepass.ifPresent(redactor::register);
+    keypass.ifPresent(redactor::register);
     return run(
         new Invocation(
-            buildomatic, Buildomatic.IMPORT_SCRIPT, importArgs(request, storepass), javaHome),
+            buildomatic,
+            Buildomatic.IMPORT_SCRIPT,
+            importArgs(request, storepass, keypass),
+            javaHome),
         sink,
         scope);
   }

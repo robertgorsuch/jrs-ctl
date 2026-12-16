@@ -123,7 +123,11 @@ final class BackupSteps {
         String sha = rt.files().sha256(export());
         Files.createDirectories(set.dir());
         Files.writeString(
-            set.externalRecord(), export() + "\n" + sha + "\n", StandardCharsets.UTF_8);
+            set.externalRecord(),
+            new SnapshotSet.ExternalExport(
+                    export(), sha, in.options().keyAlias(), in.options().keyPassword())
+                .render(),
+            StandardCharsets.UTF_8);
         Logs.info(rt, ctx, out, this, "adopted " + export() + " (sha256 " + sha + ")");
         return StepResult.ok();
       } catch (IOException e) {
