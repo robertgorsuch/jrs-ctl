@@ -136,6 +136,20 @@ final class KeysCommand implements Runnable {
               file + " is not an Ed25519 public key (" + e.getMessage() + ")");
         }
         KeyRing ring = new KeyRing(services.home());
+        // A name that already holds a key is refused, as keys generate refuses it: adding a
+        // partner's key under the name of the in-house signing key would replace that key silently.
+        // The bundled names are left to KeyRing.add, which says why they cannot be replaced.
+        if (!KeyRing.PUBLISHER.equals(name)
+            && !KeyRing.HOTFIX.equals(name)
+            && ring.find(name).isPresent()) {
+          return ExitCodes.fail(
+              out,
+              err,
+              global.json(),
+              ExitCodes.PRECHECK_FAILED,
+              "a trusted key named " + name + " already exists",
+              Optional.of("run jrsctl keys remove " + name + " first, or use another name"));
+        }
         KeyRing.TrustedKey added;
         try {
           added = ring.add(name, key);

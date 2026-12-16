@@ -660,7 +660,7 @@ Each report job's state recorded on one server and restored on another, for a mo
 - **`resume`.** One step, `jobs.resume`: the jobs recorded as `NORMAL`, `EXECUTING` or `WAITING` that are paused now. Jobs recorded as `PAUSED` stay paused; jobs recorded in another state (an error state, or none) are named in the plan and left to the operator.
 - **Idempotency and rollback.** Each step lists the server when it runs, writes the ids it is about to change to `runs/<runId>/jobs-paused.txt` or `jobs-resumed.txt` before the call (the record only grows), and compensation changes back exactly those ids. A refused listing or call fails the step (exit 3 after the rollback), unlike the best-effort pause after an import (ADR-0050). The stored arguments (`from`, null for `--all`) rebuild the plan for `runs recover`; the fingerprint covers the server URL, the selection and the record's path and SHA-256, not the job states.
 - **From an export archive** (issue #309, ADR-0059): `--from` also takes an export archive, or its `.jrsctl.json` sidecar, and reads the sidecar's `jobs` block (spec §9.3). A version 1 sidecar or a block that is not recorded is refused (exit 2) with the reason. The fingerprint hashes the sidecar, not the archive. The states are those at export time, so the resume plan warns when every job in the sidecar was paused.
-- **Outside the plan:** `repository load --pause-jobs`.
+- **Outside the plan:** `repository load` has no `--pause-jobs`; pause the jobs with `jobs pause` before it. Only `import --pause-jobs` pauses jobs itself (ADR-0050).
 
 ---
 
@@ -721,7 +721,7 @@ Non-mutating by default: login; serverInfo; list `/` repository; run `smoke.repo
 
 ### 12.3 `selfcheck`
 
-Verifies every jar in the runtime image against a build-time manifest of hashes, runtime version, config schema, key ring, SQLite schema version, the host operating system and architecture against ADR-0002, and the directory the SQLite native library is unpacked into (a `noexec` mount fails the item). A failing platform item exits 6, not 2.
+Verifies the runtime version (Java 21), the bundled version resource and config schema, the host operating system and architecture against ADR-0002, and the directory the SQLite native library is unpacked into (a `noexec` mount fails the item). A failing platform item exits 6, not 2. It does not hash the jars of the image against a manifest, check the key ring or open `state.db` (GA review #92; the 3.0.0 build does not do these checks and the spec no longer promises them).
 
 ### 12.4 `runs support-bundle`
 
