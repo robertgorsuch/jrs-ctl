@@ -921,6 +921,28 @@ class UpgradeStepIdempotencyTest {
     }
   }
 
+  /** GA review #76: exit 0 without Ant's BUILD SUCCESSFUL is not a finished upgrade. */
+  @Test
+  void should_fail_run_vendor_upgrade_when_the_script_exits_zero_without_build_successful()
+      throws Exception {
+    try (UpgradeFixture f = UpgradeFixture.create(tmp)) {
+      UpgradeFixture.write(f.packageDir.resolve(UpgradeFixture.SILENT_SUCCESS), "");
+      Plan plan = f.ops().planUpgrade(newdb(f));
+      Context ctx = start(f, plan, "r-vu-silent");
+      for (Step s : plan.steps()) {
+        if (s.id().equals("run-vendor-upgrade")) {
+          break;
+        }
+        Idempotency.executeOk(s, ctx, f.events::add);
+      }
+
+      StepResult result = Idempotency.step(plan, "run-vendor-upgrade").execute(ctx, f.events::add);
+
+      assertThat(result).isInstanceOf(StepResult.Failed.class);
+      assertThat(result.toString()).contains("without Ant's BUILD SUCCESSFUL");
+    }
+  }
+
   @Test
   void should_run_the_vendor_script_once_when_run_vendor_upgrade_executes_twice() throws Exception {
     try (UpgradeFixture f = UpgradeFixture.create(tmp)) {

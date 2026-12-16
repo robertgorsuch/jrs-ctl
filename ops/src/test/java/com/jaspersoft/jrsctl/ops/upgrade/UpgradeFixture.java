@@ -59,6 +59,12 @@ public final class UpgradeFixture implements AutoCloseable {
   /** Marker file in the package: the fake js-ant copies the new webapp, then exits 3. */
   static final String FAIL_AFTER_COPY = "fail-after-copy";
 
+  /**
+   * Marker file in the package: the fake js-ant upgrade exits 0 without Ant's {@code BUILD
+   * SUCCESSFUL}, as a vendor wrapper does whatever Ant did (GA review #76).
+   */
+  static final String SILENT_SUCCESS = "silent-success";
+
   /** Marker file in the package: the fake vendor validation ({@code test}) reports a failure. */
   static final String FAIL_TEST = "fail-test";
 
@@ -532,6 +538,10 @@ public final class UpgradeFixture implements AutoCloseable {
             + FAIL_AFTER_COPY
             + "\" (echo BUILD FAILED after copying the webapp & exit /b 3)\r\n"
             + "echo %* >> \"%~dp0..\\js-ant.log\"\r\n"
+            + "if exist \"%~dp0..\\"
+            + SILENT_SUCCESS
+            + "\" exit /b 0\r\n"
+            + "echo BUILD SUCCESSFUL\r\n"
             + "exit /b 0\r\n"
             + ":validate\r\n"
             + "if exist \"%~dp0..\\"
@@ -572,6 +582,10 @@ public final class UpgradeFixture implements AutoCloseable {
             + FAIL_AFTER_COPY
             + "\" ]; then echo \"BUILD FAILED after copying the webapp\"; exit 3; fi\n"
             + "echo \"$@\" >> \"$(dirname \"$0\")/../js-ant.log\"\n"
+            + "if [ -f \"$(dirname \"$0\")/../"
+            + SILENT_SUCCESS
+            + "\" ]; then exit 0; fi\n"
+            + "echo BUILD SUCCESSFUL\n"
             + "exit 0\n");
     exportScripts(buildomatic);
     // the target's js-import, which --include-events runs after the vendor run (issue #106): it

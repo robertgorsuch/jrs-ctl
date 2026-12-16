@@ -65,6 +65,10 @@
 ## Draft 1.2 amendment — 2026-12-16 (the import poll rides out transient failures; GA review #54)
 
 - §7.3: the REST import poll no longer turns five transient answers in a row into a recoverable failure, whose rollback re-imported the snapshot on top of a task that could still be running; it polls through them until its timeout, which is fatal. Export and other polls keep the five-in-a-row limit.
+## Draft 1.2 amendment — 2026-12-16 (the vendor upgrade needs Ant's BUILD SUCCESSFUL; GA review #76)
+
+- §7.4, §10: `run-vendor-upgrade` counts as finished only when the script printed Ant's `BUILD SUCCESSFUL`; the wrappers exit 0 whatever Ant did, so an exit 0 without the banner is a failure that rolls back to point B.
+
 ## Draft 1.2 amendment — 2026-12-16 (events import and password migration are best effort; GA review #78)
 
 - §10: `import-events` and `migrate-passwords` run after the vendor script has changed the database; a failure is now a warning naming what to run by hand, and the upgrade is kept, instead of a rollback that put the old files back over the upgraded database.
