@@ -25,7 +25,7 @@ import picocli.CommandLine.Spec;
     name = "jrsctl",
     mixinStandardHelpOptions = true,
     versionProvider = JrsctlCommand.VersionProvider.class,
-    header = "jrsctl - JasperReports Server lifecycle tool (Jaspersoft)",
+    header = "jrsctl - JasperReports Server lifecycle tool",
     exitCodeOnInvalidInput = ExitCodes.USAGE,
     exitCodeOnExecutionException = ExitCodes.FAILED_ROLLBACK_INCOMPLETE,
     description =

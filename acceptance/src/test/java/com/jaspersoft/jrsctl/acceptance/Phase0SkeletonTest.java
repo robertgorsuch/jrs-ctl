@@ -24,10 +24,13 @@ class Phase0SkeletonTest {
   private final Cli cli = new Cli();
 
   @Test
-  void version_prints_product_and_vendor() throws Exception {
+  void version_prints_product_and_version_and_names_no_company() throws Exception {
     Cli.Result r = cli.run("--version").assertExit(0);
     assertThat(r.stdout()).contains("jrsctl " + System.getProperty("jrsctl.version"));
-    assertThat(r.stdout()).contains("Jaspersoft").doesNotContain("Actian");
+    assertThat(r.stdout())
+        .doesNotContain("Jaspersoft")
+        .doesNotContain("Actian")
+        .doesNotContain("HCL");
   }
 
   @Test
@@ -209,6 +212,45 @@ class Phase0SkeletonTest {
           .as(file + " does not contradict LICENSE")
           .doesNotContainIgnoringCase("Apache License, Version 2.0")
           .doesNotContainIgnoringCase("all rights reserved");
+    }
+  }
+
+  /**
+   * The documents a user reads first carry the "AS IS" disclaimer (no warranty, not an Actian or
+   * HCLSoftware product, no maintenance or support), and no document carries a copyright notice
+   * naming Actian, Jaspersoft or HCL (maintainer's decision, 2026-12-17).
+   */
+  @Test
+  void disclaimer_is_shown_and_no_company_copyright_remains() throws Exception {
+    Path root = repoRoot();
+    for (String file :
+        List.of(
+            "README.md", "SECURITY.md", "docs/operator-guide.md", "dist/src/image/README.txt")) {
+      // Markdown emphasis and line wrapping differ per file; compare the words only.
+      String text =
+          Files.readString(root.resolve(file))
+              .replace("*", "")
+              .replaceAll("\\s+", " ")
+              .toLowerCase(java.util.Locale.ROOT);
+      assertThat(text)
+          .as(file + " carries the disclaimer")
+          .contains("\"as is\", without warranty of any kind")
+          .contains("not an actian or hclsoftware product")
+          .contains("not covered by any actian support or maintenance agreement")
+          .contains("no maintenance, updates, or support will be provided")
+          .contains("back up jasperreports server and its repository database");
+    }
+    for (String file :
+        List.of(
+            "README.md",
+            "SECURITY.md",
+            "CONTRIBUTING.md",
+            "CODE_OF_CONDUCT.md",
+            "pom.xml",
+            "dist/src/image/README.txt")) {
+      assertThat(Files.readString(root.resolve(file)))
+          .as(file + " has no company copyright notice")
+          .doesNotContainPattern("(?i)(copyright|\\(c\\)|©)[^\\n]{0,40}(actian|jaspersoft|hcl)");
     }
   }
 

@@ -1,18 +1,18 @@
 # jrsctl branding
 
-jrsctl ships under the **Actian Jaspersoft** name. Branding is applied in two places: the CLI banner and help text, and the operator documentation.
+jrsctl ships under no company name: it is not an Actian or HCLSoftware product (README, "Disclaimer"; maintainer, 2026-12-17). It names JasperReports Server only to say which server it works with. The colour and type tokens below are kept for the documentation only.
 
 ## Naming
 
 - Product: `jrsctl` (lowercase, monospace where the medium allows).
-- Vendor line: "Jaspersoft" in `--help` and `--version` (changed from "Actian Jaspersoft" after field test 3, at the maintainer's request); the guided menu names no company. Document footers are unchanged.
+- No vendor line: `--help`, `--version` and the guided menu name no company (the "Jaspersoft" line was removed on 2026-12-17; before that, "Actian Jaspersoft" was dropped after field test 3). No copyright notice names Actian, Jaspersoft or HCL.
 - Server product name in copy: "JasperReports Server" on first mention, "JRS" afterwards.
 - Never "TIBCO Jaspersoft" in new copy.
 
 ## Tokens
 
-The tokens below are defined in this document only: the CLI banner and document footers use the
-vendor line and naming rules above; there is no stylesheet to rebrand, since ADR-0038 removed the
+The tokens below are defined in this document only: the CLI banner and document footers follow the
+naming rules above; there is no stylesheet to rebrand, since ADR-0038 removed the
 web console that once read these values from `app/src/main/resources/web/brand.css`.
 
 > **Source.** No official, downloadable Actian brand guide (PDF or design-tokens file) was found on this machine. The values below are ported from `webapp/jasper-wizard/src/main/webapp/css/style.css` in the sibling `tx-geocoder` project, an internal Actian Jaspersoft tool whose stylesheet is explicitly headed *"Actian corporate identity — palette + type sampled from actian.com"*. That repository also holds a couple of secondary, mutually inconsistent navy/blue palettes (a docx export theme, a static UI mockup) that were **not** used here because they don't match the actian.com-sampled tokens and aren't labelled as authoritative. Tokens not given directly by that source (`--ink-3`, wash colours, dark-mode variants, `--brand-sky`) are derived from it by blending toward white/black so the ramp stays internally consistent; `--warn` reuses the amber accent Actian's own JasperReports chart customizer (`GradientTrendCustomizer.java` in `tx-geocoder`) already uses on Actian-branded charts, since actian.com's own palette has no warning colour. Replace any of this with the official guide's values if one is later supplied; nothing else in the code needs to change.

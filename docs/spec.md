@@ -1,7 +1,7 @@
 # jrsctl — Technical Design Specification
 
 **Product:** JasperReports Server Lifecycle Tool (`jrsctl`)
-**Owner:** Jaspersoft Product Management
+**Owner:** the jrsctl maintainer
 **Audience:** Claude Code (autonomous build agent) and reviewing engineers
 **Status:** Draft 1.2 — build contract
 **Date:** 2026-09-24

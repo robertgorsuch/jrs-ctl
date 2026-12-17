@@ -53,4 +53,4 @@ Java 21; records + sealed interfaces; pattern-matching `switch` with no `default
 
 ## Branding
 
-Product name `jrsctl`, vendor line "Jaspersoft" in `--help` and `--version`; the guided menu names no company (field test 3, at the maintainer's request). Colour and type tokens live in `docs/branding.md`; values are provisional until the official brand guide is supplied.
+Product name `jrsctl`. No company name in `--help`, `--version` or the guided menu, and no copyright notice naming Actian, Jaspersoft or HCL (maintainer, 2026-12-17): jrsctl is not an Actian or HCLSoftware product. README, `SECURITY.md`, the operator guide and the image `README.txt` carry the "AS IS" disclaimer; `Phase0SkeletonTest` checks it. Colour and type tokens live in `docs/branding.md`; values are provisional until the official brand guide is supplied.

@@ -8,6 +8,7 @@ import java.util.Properties;
  * Build-time identity of this jrsctl binary. Invariant: {@link #current()} always returns a
  * non-empty version string; when the filtered resource is missing (IDE runs) it reports {@code
  * 0.0.0-dev} rather than failing, because version reporting must never block a diagnostic command.
+ * The banner names no company: jrsctl is not a vendor product (README, "Disclaimer").
  */
 public final class Version {
 
@@ -16,12 +17,10 @@ public final class Version {
 
   private final String version;
   private final String product;
-  private final String vendor;
 
-  private Version(String version, String product, String vendor) {
+  private Version(String version, String product) {
     this.version = version;
     this.product = product;
-    this.vendor = vendor;
   }
 
   public static Version current() {
@@ -36,13 +35,9 @@ public final class Version {
     return product;
   }
 
-  public String vendor() {
-    return vendor;
-  }
-
   /** One-line banner used by {@code --version}. */
   public String banner() {
-    return product + " " + version + " (" + vendor + ")";
+    return product + " " + version;
   }
 
   private static Version load() {
@@ -58,7 +53,6 @@ public final class Version {
     if (v.startsWith("${")) {
       v = "0.0.0-dev";
     }
-    return new Version(
-        v, p.getProperty("product", "jrsctl"), p.getProperty("vendor", "Jaspersoft"));
+    return new Version(v, p.getProperty("product", "jrsctl"));
   }
 }

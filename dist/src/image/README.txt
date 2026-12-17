@@ -1,5 +1,14 @@
 jrsctl ${project.version} (${dist.platform})
-JasperReports Server lifecycle tool - Jaspersoft
+JasperReports Server lifecycle tool
+
+DISCLAIMER
+  This software is provided "AS IS", without warranty of any kind, express
+  or implied, including merchantability, fitness for a particular purpose,
+  and non-infringement. jrsctl is NOT an Actian or HCLSoftware product, is
+  NOT covered by any Actian support or maintenance agreement, and no
+  maintenance, updates, or support will be provided. Use it at your own
+  risk. Always back up JasperReports Server and its repository database,
+  and test in a non-production environment before use.
 
 WHAT THIS IS
   A self-contained, portable installation of jrsctl: the application
@@ -53,7 +62,7 @@ DOCUMENTATION
   docs/operator-guide.md in the source repository, or `jrsctl help`.
 
 LICENCE
-  Copyright (c) 2026 Actian Corporation. jrsctl is free software under the
-  GNU General Public License, version 3 only (GPL-3.0-only); the full text
-  is LICENSE in this directory. The bundled libraries and the Java runtime
+  Copyright (c) 2026 the jrsctl contributors. jrsctl is free software under
+  the GNU General Public License, version 3 only (GPL-3.0-only); the full
+  text is LICENSE in this directory. The bundled libraries and the Java runtime
   keep their own licences: see LICENSE-THIRD-PARTY.txt.

@@ -1,5 +1,10 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-17 (disclaimer; no company name or copyright)
+
+- Header: the spec's owner is the jrsctl maintainer, not Jaspersoft Product Management.
+- `--version` prints `jrsctl <version>` and `--help`'s header `jrsctl - JasperReports Server lifecycle tool`, with no vendor line; `Version.vendor()` and the `vendor` property are removed. README, `SECURITY.md`, the operator guide and the image `README.txt` carry the maintainer's "AS IS" disclaimer (no warranty; not an Actian or HCLSoftware product; no Actian support or maintenance agreement; no maintenance, updates, or support). The copyright line names the jrsctl contributors, not Actian Corporation; conduct reports go through GitHub's private reporting. `Phase0SkeletonTest` keeps the disclaimer and the absence of a company copyright notice.
+
 ## Draft 1.2 amendment — 2026-12-16 (review plugin pinned at its own source; GHSA-mp7v group 249, correction)
 
 - The previous entry pinned `anthropics/claude-code`'s marketplace, but its `code-review` entry points at `anthropics/claude-plugins-official` on `main`, so the plugin code was not pinned; and Claude Code refused the local copy because `claude-code-plugins` is a reserved marketplace name, which failed every review run. The workflow now fetches `claude-plugins-official` at a fixed commit and loads `code-review` from a local marketplace named `jrsctl-review`.
