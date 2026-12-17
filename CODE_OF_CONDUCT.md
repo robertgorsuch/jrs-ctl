@@ -60,7 +60,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement at
-[robert.gorsuch@actian.com](mailto:robert.gorsuch@actian.com).
+the repository owner, privately, through GitHub's private reporting for this repository (Security tab, "Report a vulnerability"); start the title with "Conduct report".
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

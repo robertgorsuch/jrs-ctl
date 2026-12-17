@@ -1,6 +1,8 @@
 # jrsctl operator guide
 
-`jrsctl` is the JasperReports Server lifecycle tool from Jaspersoft. This guide covers every command: tool self-checks, detection and diagnostics, configuration, signed hotfixes, repository export and import, vendor upgrades with rollback and registered customizations, run history, recovery and snapshot retention, trusted keys, the encrypted secret store and the documentation embedded in the tool itself.
+`jrsctl` is a lifecycle tool for JasperReports Server. This guide covers every command: tool self-checks, detection and diagnostics, configuration, signed hotfixes, repository export and import, vendor upgrades with rollback and registered customizations, run history, recovery and snapshot retention, trusted keys, the encrypted secret store and the documentation embedded in the tool itself.
+
+> **Disclaimer.** This software is provided "AS IS", without warranty of any kind, express or implied, including merchantability, fitness for a particular purpose, and non-infringement. jrsctl is **not** an Actian or HCLSoftware product, is **not** covered by any Actian support or maintenance agreement, and no maintenance, updates, or support will be provided. Use it at your own risk. Always back up JasperReports Server and its repository database, and test in a non-production environment before use.
 
 This guide is embedded in the tool: `jrsctl docs operator-guide` prints it, and `jrsctl <command> --explain` prints the section of this guide that describes that command. No network access is needed for either.
 
@@ -26,7 +28,7 @@ jrsctl ships as one portable archive per platform (ADR-0003, ADR-0008): `jrsctl-
 1. **Verify the download** against the sidecar before unpacking:
    - Windows: `certutil -hashfile jrsctl-<version>-windows-x64.zip SHA256` and compare with the first field of `jrsctl-<version>-windows-x64.zip.sha256`, or in PowerShell `(Get-FileHash jrsctl-<version>-windows-x64.zip).Hash`.
    - Linux: `sha256sum -c jrsctl-<version>-linux-x64.tar.gz.sha256`.
-   - Releases also carry `<file>.sig`: a Base64 Ed25519 signature by the Jaspersoft release key (fingerprint `245731f29b662027`, published in `SECURITY.md`), verifiable with the JDK's `Ed25519` provider or any Ed25519 tool.
+   - Releases also carry `<file>.sig`: a Base64 Ed25519 signature by the jrsctl release key (`jaspersoft-publisher`) (fingerprint `245731f29b662027`, published in `SECURITY.md`), verifiable with the JDK's `Ed25519` provider or any Ed25519 tool.
 2. **Unpack anywhere** the operating user may read, on the JasperReports Server host (jrsctl does not run remotely):
    - Windows: right-click → Extract All, or `tar -xf jrsctl-<version>-windows-x64.zip` (Windows 10+ ships `tar`). For example into `C:\Jaspersoft\jrsctl-<version>\`.
    - Linux: `tar -xzf jrsctl-<version>-linux-x64.tar.gz -C /opt`. The launcher and the runtime binaries come out executable; no `chmod` is needed.

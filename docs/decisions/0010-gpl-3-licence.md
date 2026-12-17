@@ -25,6 +25,14 @@ The maintainer states how the project is published and what it promises. This re
 - jrsctl is maintained in a public GitHub repository, so it is open source and free of charge.
 - No maintenance and no support is available until the tool is taken into the Jaspersoft roadmap, possibly with JasperReports Server 11 (end of Q1 2027). That is a plan, not a commitment of any date or outcome.
 
+## Maintainer decision, 2026-12-17: disclaimer, no company copyright
+
+This supersedes the JasperReports Server 11 prospect in the statement above, and the copyright line that open question 1 asks about.
+
+- The software is provided "AS IS", without warranty of any kind, express or implied, including merchantability, fitness for a particular purpose, and non-infringement. It is not an Actian or HCLSoftware product, is not covered by any Actian support or maintenance agreement, and no maintenance, updates, or support will be provided. README, `SECURITY.md`, the operator guide and the image `README.txt` carry this disclaimer, and `Phase0SkeletonTest` checks it.
+- The copyright notice "Copyright (c) 2026 Actian Corporation" is replaced with "Copyright (c) 2026 the jrsctl contributors" in the README and the image `README.txt`, and `--help` and `--version` name no company. The licence stays GPL-3.0-only.
+- This records the maintainer's decision. It is not a legal owner's decision, and none was sought. Changing the notice does not change who holds the copyright. Whether the holder is Actian (for example, as the employer of the author) is still a question for a legal owner.
+
 ## Open questions, not pursued
 
 These follow from the statement above and from this ADR. They were not put to a legal owner and have no answer; they are kept so that whoever later moves the code into another product sees them. They are questions, not advice.

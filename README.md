@@ -1,6 +1,8 @@
 # jrsctl
 
-**The safe way to look after JasperReports Server.** From  Jaspersoft.
+**The safe way to look after JasperReports Server.**
+
+> **Disclaimer.** This software is provided "AS IS", without warranty of any kind, express or implied, including merchantability, fitness for a particular purpose, and non-infringement. jrsctl is **not** an Actian or HCLSoftware product, is **not** covered by any Actian support or maintenance agreement, and no maintenance, updates, or support will be provided. Use it at your own risk. Always back up JasperReports Server and its repository database, and test in a non-production environment before use.
 
 > **Open source, free of charge, no maintenance and no support.** The current release is [3.0.0](https://github.com/robertgorsuch/jrs-ctl/releases/tag/v3.0.0). You may report bugs and requests as GitHub issues ([CONTRIBUTING.md](CONTRIBUTING.md), "Reporting a problem"), but nobody is committed to answer them, fix them or publish another release. Use it as it is, and try it on a copy of your server first.
 >
@@ -374,7 +376,7 @@ Each release file has a `.sha256` checksum beside it:
 - Windows: `certutil -hashfile jrsctl-3.0.0-windows-x64.zip SHA256`
 - Linux: `sha256sum -c jrsctl-3.0.0-linux-x64.tar.gz.sha256`
 
-Releases are also signed by the Jaspersoft release key. See [`docs/security.md`](docs/security.md).
+Releases are also signed by the jrsctl release key (`jaspersoft-publisher`). See [`docs/security.md`](docs/security.md).
 
 ---
 
@@ -384,4 +386,4 @@ You do not need to build jrsctl to use it: download the release archive above. B
 
 ## Licence
 
-Copyright (c) 2026 Actian Corporation. jrsctl is free software, licensed under the GNU General Public License, version 3 only (SPDX `GPL-3.0-only`). See [`LICENSE`](LICENSE) and [ADR-0010](docs/decisions/0010-gpl-3-licence.md). The libraries bundled in the download keep their own licences, listed in `LICENSE-THIRD-PARTY.txt` inside every archive.
+Copyright (c) 2026 the jrsctl contributors. jrsctl is free software, licensed under the GNU General Public License, version 3 only (SPDX `GPL-3.0-only`). See [`LICENSE`](LICENSE) and [ADR-0010](docs/decisions/0010-gpl-3-licence.md). The libraries bundled in the download keep their own licences, listed in `LICENSE-THIRD-PARTY.txt` inside every archive.

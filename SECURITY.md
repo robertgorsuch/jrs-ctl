@@ -1,5 +1,7 @@
 # Security policy
 
+> **Disclaimer.** This software is provided "AS IS", without warranty of any kind, express or implied, including merchantability, fitness for a particular purpose, and non-infringement. jrsctl is **not** an Actian or HCLSoftware product, is **not** covered by any Actian support or maintenance agreement, and no maintenance, updates, or support will be provided. Use it at your own risk. Always back up JasperReports Server and its repository database, and test in a non-production environment before use.
+
 ## Status
 
 jrsctl is open source and has no maintenance and no support: nobody is committed to answer a
