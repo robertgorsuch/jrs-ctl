@@ -17,11 +17,15 @@ class MainTest {
     cmd.setOut(new java.io.PrintWriter(out));
     int code = cmd.execute("--version");
     assertThat(code).isZero();
-    assertThat(out.toString()).contains("jrsctl").contains("Jaspersoft").doesNotContain("Actian");
+    assertThat(out.toString())
+        .contains("jrsctl")
+        .doesNotContain("Jaspersoft")
+        .doesNotContain("Actian")
+        .doesNotContain("HCL");
   }
 
   @Test
-  void should_name_jaspersoft_without_actian_when_help_is_printed() {
+  void should_name_no_company_when_help_is_printed() {
     StringWriter out = new StringWriter();
     CommandLine cmd = new CommandLine(new JrsctlCommand());
     cmd.setOut(new java.io.PrintWriter(out));
@@ -30,8 +34,10 @@ class MainTest {
 
     assertThat(code).isZero();
     assertThat(out.toString())
-        .contains("JasperReports Server lifecycle tool (Jaspersoft)")
-        .doesNotContain("Actian");
+        .contains("jrsctl - JasperReports Server lifecycle tool")
+        .doesNotContain("(Jaspersoft)")
+        .doesNotContain("Actian")
+        .doesNotContain("HCL");
   }
 
   @Test

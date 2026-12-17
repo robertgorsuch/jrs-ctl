@@ -110,8 +110,10 @@ class Phase7DistributionTest {
             "lib/jrsctl.jar", "bin/jrsctl", "bin/jrsctl.cmd", "bin/jrsctl.ps1", "README.txt")
         .containsKeys("LICENSE", "LICENSE-THIRD-PARTY.txt");
     assertThat(Files.readString(image.resolve("README.txt")))
-        .contains("JasperReports Server lifecycle tool - Jaspersoft")
-        .doesNotContain("Actian Jaspersoft");
+        .contains("JasperReports Server lifecycle tool")
+        .contains("\"AS IS\"")
+        .doesNotContain("Actian Corporation")
+        .doesNotContain("lifecycle tool - Jaspersoft");
     assertThat(Files.readString(image.resolve("LICENSE")))
         .as("the image carries the product's own licence text, byte for byte (ADR-0010)")
         .isEqualTo(Files.readString(repoRoot().resolve("LICENSE")));
@@ -133,7 +135,7 @@ class Phase7DistributionTest {
     assertThat(r.exit()).as("--version\n%s\n%s", r.stdout(), r.stderr()).isZero();
     assertThat(r.stdout())
         .contains("jrsctl " + VERSION)
-        .contains("(Jaspersoft)")
+        .doesNotContain("Jaspersoft")
         .doesNotContain("Actian");
 
     r = runPowershellLauncher(image.resolve("bin/jrsctl.ps1"), tmp, "selfcheck");
@@ -189,7 +191,7 @@ class Phase7DistributionTest {
     assertThat(r.exit()).as("--version\n%s\n%s", r.stdout(), r.stderr()).isZero();
     assertThat(r.stdout())
         .contains("jrsctl " + VERSION)
-        .contains("(Jaspersoft)")
+        .doesNotContain("Jaspersoft")
         .doesNotContain("Actian");
 
     r = launch(image, tmp, "selfcheck");
@@ -232,7 +234,7 @@ class Phase7DistributionTest {
     assertThat(r.exit()).as("--version from archive\n%s\n%s", r.stdout(), r.stderr()).isZero();
     assertThat(r.stdout())
         .contains("jrsctl " + VERSION)
-        .contains("(Jaspersoft)")
+        .doesNotContain("Jaspersoft")
         .doesNotContain("Actian");
   }
 
