@@ -377,6 +377,40 @@ class DefaultFileOpsTest {
     assertThat(files.freeSpaceBytes(dir.resolve("future").resolve("child"))).isPositive();
   }
 
+  /** GHSA-prvv group 52: group or other write makes a folder writable by others. */
+  @Test
+  @EnabledOnOs(OS.LINUX)
+  void should_report_writable_by_others_when_group_or_other_may_write(@TempDir Path dir)
+      throws IOException {
+    Path home = Files.createDirectories(dir.resolve("home"));
+    Files.setPosixFilePermissions(home, PosixFilePermissions.fromString("rwxr-xr-x"));
+    assertThat(files.isWritableByOthers(home)).isFalse();
+    Files.setPosixFilePermissions(home, PosixFilePermissions.fromString("rwxrwxr-x"));
+    assertThat(files.isWritableByOthers(home)).isTrue();
+    Files.setPosixFilePermissions(home, PosixFilePermissions.fromString("rwx---rwx"));
+    assertThat(files.isWritableByOthers(home)).isTrue();
+  }
+
+  @Test
+  @EnabledOnOs(OS.WINDOWS)
+  void should_report_writable_by_others_only_when_an_untrusted_account_may_write(@TempDir Path dir)
+      throws IOException {
+    Path home = Files.createDirectories(dir.resolve("home"));
+    assertThat(files.isWritableByOthers(home)).as("a folder in the user profile").isFalse();
+    AclFileAttributeView view = Files.getFileAttributeView(home, AclFileAttributeView.class);
+    UserPrincipal everyone =
+        home.getFileSystem().getUserPrincipalLookupService().lookupPrincipalByName("Everyone");
+    List<AclEntry> acl = new ArrayList<>(view.getAcl());
+    acl.add(
+        AclEntry.newBuilder()
+            .setType(AclEntryType.ALLOW)
+            .setPrincipal(everyone)
+            .setPermissions(EnumSet.of(AclEntryPermission.WRITE_DATA))
+            .build());
+    view.setAcl(acl);
+    assertThat(files.isWritableByOthers(home)).isTrue();
+  }
+
   @Test
   @EnabledOnOs(OS.LINUX)
   void should_detect_owner_only_when_posix_mode_has_no_group_or_other_bits(@TempDir Path dir)

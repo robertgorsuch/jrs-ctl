@@ -59,7 +59,75 @@ public final class WindowsFileOps extends DefaultFileOps {
   private static final Set<String> SYSTEM_PRINCIPALS =
       Set.of("nt authority\\system", "builtin\\administrators", "system", "administrators");
 
+  /** LocalSystem and the local Administrators group, by their well-known SIDs. */
+  private static final List<String> TRUSTED_SIDS = List.of("*S-1-5-18", "*S-1-5-32-544");
+
+  private static volatile Set<String> trustedNames;
+
   private final TomcatProcessFinder processes;
+
+  /**
+   * GHSA-prvv group 129: the names LocalSystem and Administrators carry on this machine, lower
+   * case, with and without their domain, plus the English names. A German Windows calls them {@code
+   * NT-AUTORITÄT\SYSTEM} and {@code VORDEFINIERT\Administratoren}, and the JDK gives no access to a
+   * principal's SID, so the names are learnt once per process: {@code icacls} grants the two
+   * well-known SIDs on an empty probe file stripped of inherited entries, and the probe's access
+   * list then names exactly them. If that fails, only the English names are known, which refuses
+   * rather than accepts a secret file on a localized system.
+   */
+  static Set<String> trustedPrincipals() {
+    Set<String> known = trustedNames;
+    if (known == null) {
+      known = learnTrustedPrincipals(new DefaultProcessRunner());
+      trustedNames = known;
+    }
+    return known;
+  }
+
+  static Set<String> learnTrustedPrincipals(ProcessRunner runner) {
+    Set<String> names = new java.util.HashSet<>(SYSTEM_PRINCIPALS);
+    Path probe = null;
+    try {
+      probe = Files.createTempFile("jrsctl-sid", ".probe");
+      List<String> command = new ArrayList<>();
+      command.add(WindowsTools.path("icacls.exe"));
+      command.add(probe.toString());
+      command.add("/inheritance:r");
+      command.add("/grant:r");
+      for (String sid : TRUSTED_SIDS) {
+        command.add(sid + ":(R)");
+      }
+      ProcessRunner.Result result =
+          runner.run(
+              new ProcessRunner.Request(
+                  command, Optional.empty(), java.util.Map.of(), java.time.Duration.ofSeconds(30)),
+              line -> {});
+      AclFileAttributeView view = Files.getFileAttributeView(probe, AclFileAttributeView.class);
+      if (result.ok() && view != null) {
+        for (AclEntry entry : view.getAcl()) {
+          String name = entry.principal().getName().toLowerCase(Locale.ROOT);
+          names.add(name);
+          int slash = name.lastIndexOf('\\');
+          if (slash >= 0) {
+            names.add(name.substring(slash + 1));
+          }
+        }
+      } else {
+        LOG.debug("icacls could not name the well-known accounts (exit {})", result.exitCode());
+      }
+    } catch (IOException | RuntimeException e) {
+      LOG.debug("cannot learn the local names of SYSTEM and Administrators: {}", e.toString());
+    } finally {
+      if (probe != null) {
+        try {
+          Files.deleteIfExists(probe);
+        } catch (IOException e) {
+          LOG.debug("cannot delete {}: {}", probe, e.toString());
+        }
+      }
+    }
+    return Set.copyOf(names);
+  }
 
   public WindowsFileOps() {
     this(new WindowsTomcatProcesses(new DefaultProcessRunner()));
@@ -243,6 +311,36 @@ public final class WindowsFileOps extends DefaultFileOps {
     applyOwner(path, permissions.owner());
   }
 
+  /** The grants that let an account add, replace or remove entries, or change who may. */
+  private static final Set<AclEntryPermission> WRITE_GRANTS =
+      EnumSet.of(
+          AclEntryPermission.WRITE_DATA,
+          AclEntryPermission.APPEND_DATA,
+          AclEntryPermission.DELETE_CHILD,
+          AclEntryPermission.WRITE_ACL,
+          AclEntryPermission.WRITE_OWNER);
+
+  @Override
+  public boolean isWritableByOthers(Path dir) throws IOException {
+    AclFileAttributeView view = Files.getFileAttributeView(dir, AclFileAttributeView.class);
+    if (view == null) {
+      return false;
+    }
+    String owner = view.getOwner().getName().toLowerCase(Locale.ROOT);
+    for (AclEntry entry : view.getAcl()) {
+      if (entry.type() != AclEntryType.ALLOW
+          || entry.flags().contains(AclEntryFlag.INHERIT_ONLY)
+          || java.util.Collections.disjoint(entry.permissions(), WRITE_GRANTS)) {
+        continue;
+      }
+      String principal = entry.principal().getName().toLowerCase(Locale.ROOT);
+      if (!principal.equals(owner) && !trustedPrincipals().contains(principal)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @Override
   public boolean isOwnerOnly(Path file) throws IOException {
     AclFileAttributeView view = Files.getFileAttributeView(file, AclFileAttributeView.class);
@@ -255,7 +353,7 @@ public final class WindowsFileOps extends DefaultFileOps {
         continue;
       }
       String principal = entry.principal().getName().toLowerCase(Locale.ROOT);
-      if (!principal.equals(owner) && !SYSTEM_PRINCIPALS.contains(principal)) {
+      if (!principal.equals(owner) && !trustedPrincipals().contains(principal)) {
         return false;
       }
     }

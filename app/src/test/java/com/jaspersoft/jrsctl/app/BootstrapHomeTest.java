@@ -68,6 +68,45 @@ class BootstrapHomeTest {
     assertThat(platform.files().capturePermissions(root)).isEqualTo(before);
   }
 
+  /**
+   * GHSA-prvv group 52: an existing home that the Users group (or anyone else) may write to is
+   * refused with exit 2 before anything is read from it; the same for keys/trusted.
+   */
+  @Test
+  void should_refuse_an_existing_home_that_others_can_write_to(@TempDir Path dir)
+      throws IOException {
+    Path root = Files.createDirectories(dir.resolve("shared"));
+    Bootstrap.createHome(platform, new JrsctlHome(root));
+    grantUsersWrite(root);
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> Bootstrap.createHome(platform, new JrsctlHome(root)))
+        .isInstanceOf(com.jaspersoft.jrsctl.core.config.ConfigException.class)
+        .hasMessageContaining("can be written by accounts other than its owner");
+
+    Path other = Files.createDirectories(dir.resolve("other"));
+    JrsctlHome home = new JrsctlHome(other);
+    Files.createDirectories(home.trustedKeys());
+    grantUsersWrite(home.trustedKeys());
+    org.assertj.core.api.Assertions.assertThatThrownBy(() -> Bootstrap.createHome(platform, home))
+        .hasMessageContaining(home.trustedKeys().toAbsolutePath().toString());
+  }
+
+  /** Adds an explicit "Users may write" entry, by the group's well-known SID. */
+  private void grantUsersWrite(Path path) {
+    ProcessRunner.Result result =
+        platform
+            .processes()
+            .run(
+                new ProcessRunner.Request(
+                    List.of("icacls", path.toString(), "/grant", "*S-1-5-32-545:(W)"),
+                    Optional.empty(),
+                    Map.of(),
+                    Duration.ofSeconds(30)),
+                line -> {});
+    assertThat(result.ok()).isTrue();
+  }
+
   /** {@code icacls} marks inherited entries with {@code (I)}. */
   private List<String> icacls(Path path) {
     List<String> lines = new ArrayList<>();

@@ -212,6 +212,13 @@ public final class LinuxFileOps extends DefaultFileOps {
   }
 
   @Override
+  public boolean isWritableByOthers(Path dir) throws IOException {
+    Set<PosixFilePermission> perms = Files.getPosixFilePermissions(dir);
+    return perms.contains(PosixFilePermission.GROUP_WRITE)
+        || perms.contains(PosixFilePermission.OTHERS_WRITE);
+  }
+
+  @Override
   public boolean isOwnerOnly(Path file) throws IOException {
     Set<PosixFilePermission> perms = Files.getPosixFilePermissions(file);
     for (PosixFilePermission p : perms) {

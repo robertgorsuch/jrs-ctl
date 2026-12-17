@@ -27,6 +27,11 @@
 - `server.baseUrl` holding `user:password@` is refused at load (exit 2), pointing to `server.auth`; the URI error no longer quotes the value.
 - A malformed secret reference is reported without echoing any part of it.
 - A secret prompt without a console says that the answer will show and reads it as characters, not as a `String`.
+## Draft 1.2 amendment — 2026-12-16 (home and owner-only hardening; GHSA-prvv groups 52, 129, 291)
+
+- Every command refuses (exit 2, nothing changed) an existing jrsctl home, or its `keys/trusted` folder, that accounts other than the owner, SYSTEM and Administrators may write to (group or other write on Linux).
+- Making a home or a secret file owner-only fails with an error when `icacls` fails or the result is not owner-only, instead of logging at DEBUG.
+- Owner-only checks on Windows recognise SYSTEM and Administrators by their SIDs, so a localized Windows no longer refuses restricted secret files.
 
 ## Draft 1.2 amendment — 2026-12-16 (a failed passwords dry run is a refusal; GA review group 118)
 

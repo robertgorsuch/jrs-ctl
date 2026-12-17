@@ -18,8 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Writes small secret files (private keys, file: secrets) that only their owner may read (spec
@@ -35,7 +33,6 @@ import org.slf4j.LoggerFactory;
  */
 public final class OwnerOnlyFiles {
 
-  private static final Logger LOG = LoggerFactory.getLogger(OwnerOnlyFiles.class);
   private static final Duration ICACLS_TIMEOUT = Duration.ofSeconds(20);
 
   private static final String WINDOWS_FULL_CONTROL =
@@ -103,6 +100,7 @@ public final class OwnerOnlyFiles {
     if (platform.os() == Platform.OsFamily.WINDOWS) {
       dropInheritedEntries(platform, file, owner + ":(F)");
     }
+    requireOwnerOnly(platform, file);
   }
 
   /**
@@ -134,6 +132,7 @@ public final class OwnerOnlyFiles {
     if (platform.os() == Platform.OsFamily.WINDOWS) {
       dropInheritedEntries(platform, dir, owner + ":(OI)(CI)(F)");
     }
+    requireOwnerOnly(platform, dir);
   }
 
   /**
@@ -147,9 +146,11 @@ public final class OwnerOnlyFiles {
    * two together, and removing the inherited entries alone left an empty access list that shut the
    * owner out too.
    */
-  private static void dropInheritedEntries(Platform platform, Path file, String ownerGrant) {
+  private static void dropInheritedEntries(Platform platform, Path file, String ownerGrant)
+      throws IOException {
+    ProcessRunner.Result result;
     try {
-      ProcessRunner.Result result =
+      result =
           platform
               .processes()
               .run(
@@ -164,11 +165,29 @@ public final class OwnerOnlyFiles {
                       Map.of(),
                       ICACLS_TIMEOUT),
                   line -> {});
-      if (!result.ok()) {
-        LOG.debug("icacls /inheritance:r on {} exited {}", file, result.exitCode());
-      }
     } catch (RuntimeException e) {
-      LOG.debug("cannot run icacls on {}: {}", file, e.getMessage());
+      // GHSA-prvv group 291: a hardening that did not happen is an error, not a DEBUG line
+      throw new IOException("cannot run icacls to restrict " + file + ": " + e.getMessage(), e);
+    }
+    if (!result.ok()) {
+      throw new IOException(
+          "icacls could not restrict "
+              + file
+              + " to its owner (exit "
+              + result.exitCode()
+              + "); others may still read it");
+    }
+  }
+
+  /**
+   * GHSA-prvv group 291: the access list is read back after it was set, so an entry the platform
+   * could not resolve (and so dropped) or a step that silently did nothing is reported rather than
+   * leaving a home or secret readable by others.
+   */
+  private static void requireOwnerOnly(Platform platform, Path path) throws IOException {
+    if (!platform.files().isOwnerOnly(path)) {
+      throw new IOException(
+          path + " is still readable by accounts other than its owner after restricting it");
     }
   }
 }

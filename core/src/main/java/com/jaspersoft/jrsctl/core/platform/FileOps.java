@@ -77,6 +77,16 @@ public interface FileOps {
   /** Owner-only check for secret files (0600 on Linux; owner + Administrators only on Windows). */
   boolean isOwnerOnly(Path file) throws IOException;
 
+  /**
+   * True when an account other than the owner, SYSTEM and Administrators may create, change or
+   * delete entries in {@code dir} or change its access rules (group or other write on Linux; a
+   * write, append, delete-child, write-ACL or take-ownership grant on Windows). GHSA-prvv group 52:
+   * such an account could add a trusted signing key or redirect the jrsctl home. False here.
+   */
+  default boolean isWritableByOthers(Path dir) throws IOException {
+    return false;
+  }
+
   /** Opaque, platform-specific serialisable permission set. */
   record Permissions(String owner, List<String> entries) {}
 }
