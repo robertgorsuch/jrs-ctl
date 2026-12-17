@@ -19,7 +19,8 @@ public sealed interface SecretRef permits SecretRef.Env, SecretRef.File, SecretR
       Objects.requireNonNull(name, "name");
       if (!ENV_NAME.matcher(name).matches()) {
         throw new IllegalArgumentException(
-            "invalid secret reference env:" + name + " (expected an environment variable name)");
+            "invalid secret reference env:... (expected an environment variable name; the value"
+                + " is not shown, as it may be a password)");
       }
     }
 
@@ -47,7 +48,8 @@ public sealed interface SecretRef permits SecretRef.Env, SecretRef.File, SecretR
       Objects.requireNonNull(name, "name");
       if (!ENC_NAME.matcher(name).matches()) {
         throw new IllegalArgumentException(
-            "invalid secret reference enc:" + name + " (expected letters, digits, '_', '.', '-')");
+            "invalid secret reference enc:... (expected letters, digits, '_', '.', '-'; the value"
+                + " is not shown, as it may be a password)");
       }
     }
 
@@ -73,7 +75,7 @@ public sealed interface SecretRef permits SecretRef.Env, SecretRef.File, SecretR
     String trimmed = text.strip();
     int colon = trimmed.indexOf(':');
     if (colon <= 0 || colon == trimmed.length() - 1) {
-      throw new IllegalArgumentException(unrecognised(trimmed));
+      throw new IllegalArgumentException(unrecognised(false));
     }
     String kind = trimmed.substring(0, colon).toLowerCase(Locale.ROOT);
     String value = trimmed.substring(colon + 1);
@@ -81,13 +83,18 @@ public sealed interface SecretRef permits SecretRef.Env, SecretRef.File, SecretR
       case "env" -> new Env(value);
       case "file" -> new File(Path.of(value));
       case "enc" -> new Enc(value);
-      default -> throw new IllegalArgumentException(unrecognised(trimmed));
+      default -> throw new IllegalArgumentException(unrecognised(true));
     };
   }
 
-  private static String unrecognised(String text) {
-    return "unrecognised secret reference '"
-        + text
-        + "': expected env:NAME, file:/path or enc:NAME";
+  /**
+   * GHSA-p493 group 136: the text given where a reference was expected may be the password itself
+   * ({@code --key-password-ref "$KEY_PASS"}), and a password may hold a colon, so no part of it is
+   * echoed, not even what looks like a kind.
+   */
+  private static String unrecognised(boolean hasKind) {
+    return (hasKind ? "unknown secret reference kind" : "not a secret reference")
+        + " (the text is not shown, as it may be a password): expected env:NAME, file:/path or"
+        + " enc:NAME";
   }
 }

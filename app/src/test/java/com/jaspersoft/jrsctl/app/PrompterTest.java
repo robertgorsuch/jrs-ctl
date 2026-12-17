@@ -45,4 +45,26 @@ class PrompterTest {
       Prompter.reset();
     }
   }
+
+  /**
+   * GHSA-p493 group 231: without a console the operator is warned that the answer will show, and
+   * the answer is read as characters, line by line, with no String made of it.
+   */
+  @Test
+  void should_warn_and_read_a_secret_as_chars_when_there_is_no_console() throws Exception {
+    java.io.StringWriter text = new java.io.StringWriter();
+    java.io.PrintWriter out = new java.io.PrintWriter(text, true);
+    try {
+      Prompter.override(new java.io.StringReader("s3cret\r\nnext\n"));
+
+      assertThat(Prompter.secret(out, "Password: "))
+          .hasValueSatisfying(c -> assertThat(new String(c)).isEqualTo("s3cret"));
+      assertThat(Prompter.secret(out, "Again: "))
+          .hasValueSatisfying(c -> assertThat(new String(c)).isEqualTo("next"));
+      assertThat(Prompter.secret(out, "More: ")).isEmpty();
+      assertThat(text.toString()).contains("what you type will be shown");
+    } finally {
+      Prompter.reset();
+    }
+  }
 }

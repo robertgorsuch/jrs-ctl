@@ -7,6 +7,7 @@ import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -226,18 +227,49 @@ final class Prompter {
       out.flush();
       return Optional.ofNullable(console.get().readPassword("%s", prompt));
     }
+    // GHSA-p493 group 231: without a console the terminal cannot be told to hide the answer, so
+    // the operator is told before typing; the answer is read character by character into a
+    // char[] the caller zeroes, never into a String
+    out.println("  (no console: what you type will be shown; pipe the secret on stdin to hide it)");
     out.print(prompt);
     out.flush();
     try {
-      String answer = reader().readLine();
-      if (answer == null) {
+      Optional<char[]> answer = readSecretLine(reader());
+      if (answer.isEmpty()) {
         out.println();
-        return Optional.empty();
       }
-      return Optional.of(answer.toCharArray());
+      return answer;
     } catch (IOException e) {
       return Optional.empty();
     }
+  }
+
+  /**
+   * One line as a {@code char[]}, without its line break; empty at end of input before any
+   * character. Every intermediate buffer is zeroed.
+   */
+  static Optional<char[]> readSecretLine(java.io.Reader in) throws IOException {
+    char[] buf = new char[64];
+    int len = 0;
+    int c = in.read();
+    if (c == -1) {
+      return Optional.empty();
+    }
+    while (c != -1 && c != '\n') {
+      if (len == buf.length) {
+        char[] bigger = Arrays.copyOf(buf, buf.length * 2);
+        Arrays.fill(buf, '\0');
+        buf = bigger;
+      }
+      buf[len++] = (char) c;
+      c = in.read();
+    }
+    while (len > 0 && buf[len - 1] == '\r') {
+      len--;
+    }
+    char[] result = Arrays.copyOf(buf, len);
+    Arrays.fill(buf, '\0');
+    return Optional.of(result);
   }
 
   /** A yes/no question; an empty answer takes {@code defaultYes}, end of input is no. */

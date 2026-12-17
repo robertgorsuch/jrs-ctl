@@ -90,6 +90,41 @@ class RedactorTest {
         .isEqualTo("{\"password\": \"[redacted]\"}");
   }
 
+  /** GHSA-p493 group 53: passwords held in Spring and Tomcat XML, as configuration diffs show. */
+  @Test
+  void should_mask_xml_held_secrets_when_nothing_is_registered() {
+    assertThat(redactor.redact("+ <property name=\"password\" value=\"hunter2\"/>"))
+        .isEqualTo("+ <property name=\"password\" value=\"[redacted]\"/>");
+    assertThat(redactor.redact("<property name=\"jdbc.connectionPassword\" value='hunter2' />"))
+        .isEqualTo("<property name=\"jdbc.connectionPassword\" value='[redacted]' />");
+    assertThat(redactor.redact("  <password>hunter2</password>"))
+        .isEqualTo("  <password>[redacted]</password>");
+    assertThat(redactor.redact("<sec:keystorePass>hunter2</sec:keystorePass>"))
+        .isEqualTo("<sec:keystorePass>[redacted]</sec:keystorePass>");
+    assertThat(
+            redactor.redact(
+                "<Connector port=\"8443\" keystorePass=\"hunter2\" truststorePass=\"hunter3\"/>"))
+        .isEqualTo(
+            "<Connector port=\"8443\" keystorePass=\"[redacted]\" truststorePass=\"[redacted]\"/>");
+    assertThat(redactor.redact("<property name=\"username\" value=\"jasperdb\"/>"))
+        .as("only secret-named properties")
+        .isEqualTo("<property name=\"username\" value=\"jasperdb\"/>");
+  }
+
+  /** GHSA-p493 group 100: credentials inside a URL or an Oracle thin JDBC URL. */
+  @Test
+  void should_mask_url_user_info_and_oracle_thin_credentials_when_nothing_is_registered() {
+    assertThat(redactor.redact("GET https://admin:hunter2@jrs.example.com/jasperserver-pro"))
+        .isEqualTo("GET https://admin:[redacted]@jrs.example.com/jasperserver-pro");
+    assertThat(redactor.redact("dbUrl=jdbc:oracle:thin:jasper/S3cret!@db.example:1521/ORCL"))
+        .isEqualTo("dbUrl=jdbc:oracle:thin:jasper/[redacted]@db.example:1521/ORCL");
+    assertThat(redactor.redact("https://jrs.example.com:8443/jasperserver-pro/rest_v2"))
+        .as("a port is not a password")
+        .isEqualTo("https://jrs.example.com:8443/jasperserver-pro/rest_v2");
+    assertThat(redactor.redact("jdbc:postgresql://db:5432/jasperserver"))
+        .isEqualTo("jdbc:postgresql://db:5432/jasperserver");
+  }
+
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
   @Test

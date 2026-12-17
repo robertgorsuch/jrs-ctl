@@ -29,7 +29,8 @@ class SecretRefTest {
   void should_reject_unknown_prefix_when_parsing() {
     assertThatThrownBy(() -> SecretRef.parse("vault:db"))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("vault:db")
+        .hasMessageContaining("unknown secret reference kind")
+        .hasMessageNotContaining("vault")
         .hasMessageContaining("env:NAME, file:/path or enc:NAME");
   }
 
@@ -45,8 +46,23 @@ class SecretRefTest {
   void should_reject_invalid_names_when_kind_restricts_them() {
     assertThatThrownBy(() -> SecretRef.parse("env:9bad"))
         .isInstanceOf(IllegalArgumentException.class)
-        .hasMessageContaining("env:9bad");
+        .hasMessageContaining("env:...")
+        .hasMessageNotContaining("9bad");
     assertThatThrownBy(() -> SecretRef.parse("enc:has space"))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  /**
+   * GHSA-p493 group 136: a password given where a reference belongs ({@code --key-password-ref
+   * "$KEY_PASS"}) never reaches the error message, the job log or the --json error.
+   */
+  @Test
+  void should_not_echo_the_text_when_it_is_not_a_reference() {
+    for (String password : new String[] {"hunter2", "Pa:ss w0rd!", "S3cr3t:", "x:Y%z"}) {
+      assertThatThrownBy(() -> SecretRef.parse(password))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageNotContaining(password)
+          .hasMessageContaining("not shown");
+    }
   }
 }

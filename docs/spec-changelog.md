@@ -21,6 +21,12 @@
 - `keys list` and every signature check skip a trusted key file that does not decode, with a warning naming it, instead of failing as a whole.
 - Hotfix manifests: `sql[].file`, `sql[].rollbackFile` and `checks[].file` obey the same path rules as `files[].path` (no `..`, no absolute path, no drive letter).
 - A bundle `SIGNATURE` over 4 KiB is not read; it counts as present but invalid (exit 7).
+## Draft 1.2 amendment — 2026-12-16 (redaction gaps; GHSA-p493 groups 53, 100, 136, 231)
+
+- §15 redaction: XML-held passwords are masked (a Spring `<property name="...password..." value="..."/>`, an element whose name holds a secret word, Tomcat's `keystorePass`/`truststorePass`), as are the password in a `scheme://user:password@host` URL and Oracle's `jdbc:oracle:thin:user/password@` form.
+- `server.baseUrl` holding `user:password@` is refused at load (exit 2), pointing to `server.auth`; the URI error no longer quotes the value.
+- A malformed secret reference is reported without echoing any part of it.
+- A secret prompt without a console says that the answer will show and reads it as characters, not as a `String`.
 
 ## Draft 1.2 amendment — 2026-12-16 (a failed passwords dry run is a refusal; GA review group 118)
 

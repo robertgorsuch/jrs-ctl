@@ -63,7 +63,12 @@ public final class Redactor {
 
   /** The words that name a secret, as the start of a {@code key=value} rule. */
   private static final String SECRET_WORDS =
-      "(?:password|passwd|keystorepasswd|storepass|keypass|console\\.token)";
+      "(?:password|passwd|keystorepasswd|keystorepass|truststorepass|storepass|keypass"
+          + "|console\\.token)";
+
+  /** A word in an XML name that marks the element's text or the property's value as secret. */
+  private static final String XML_SECRET_WORDS =
+      "(?:password|passwd|keystorepass|truststorepass|storepass|keypass)";
 
   /**
    * A JSON field whose name ends in a secret word (also {@code Authorization} and {@code
@@ -88,7 +93,21 @@ public final class Redactor {
           Pattern.compile("(?i)((?:keystorepasswd|storepass|keypass)\\s+)" + QUOTED_OR_BARE),
           Pattern.compile("(?i)((?:JSESSIONID)[\"']?\\s*[=:]\\s*)([^\\s;,\"']+)"),
           Pattern.compile("(?i)(authorization[\"']?\\s*[:=]\\s*)(\"[^\"]*\"|'[^']*'|[^\\r\\n]+)"),
-          Pattern.compile("(?i)(\\bBearer\\s+)([A-Za-z0-9\\-._~+/]+=*)"));
+          Pattern.compile("(?i)(\\bBearer\\s+)([A-Za-z0-9\\-._~+/]+=*)"),
+          // GHSA-p493 group 53: XML-held secrets in configuration diffs. A Spring property
+          // <property name="...password..." value="x"/>, and an element whose name holds a secret
+          // word, <password>x</password> or <ns:keystorePass>x</ns:keystorePass>; attributes
+          // such as Tomcat's keystorePass="x" are caught by the key=value rule above
+          Pattern.compile(
+              "(?i)(<property\\s+name\\s*=\\s*[\"'][^\"']*"
+                  + XML_SECRET_WORDS
+                  + "[^\"']*[\"']\\s+value\\s*=\\s*)(\"[^\"]*\"|'[^']*')"),
+          Pattern.compile(
+              "(?i)(<(?:[\\w.-]+:)?[\\w.-]*" + XML_SECRET_WORDS + "[\\w.-]*\\s*>)([^<\\r\\n]+)"),
+          // GHSA-p493 group 100: user:password@ in a URL, and Oracle's thin
+          // jdbc:oracle:thin:user/password@host form (default_master.properties, JDBC URLs)
+          Pattern.compile("(?i)(\\b[a-z][a-z0-9+.-]*://[^/\\s:@\"'<>]+:)([^@\\s/\"'<>]+)(?=@)"),
+          Pattern.compile("(?i)(\\bjdbc:oracle:[a-z]+:[^/\\s@:\"'<>]+/)([^@\\s\"'<>]+)(?=@)"));
 
   private static final String MASK_REPLACEMENT = Matcher.quoteReplacement(MASK);
 

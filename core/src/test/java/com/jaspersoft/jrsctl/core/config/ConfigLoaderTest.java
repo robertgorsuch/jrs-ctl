@@ -174,6 +174,29 @@ class ConfigLoaderTest {
         .hasMessageContaining("network.proxy.port");
   }
 
+  /**
+   * GHSA-p493 group 100: credentials pasted into the base URL are refused at load, never echoed,
+   * and the message points to server.auth.
+   */
+  @Test
+  void should_refuse_a_base_url_that_carries_credentials() throws IOException {
+    Path file = tmp.resolve("config.yaml");
+    Files.writeString(
+        file,
+        "server:\n  baseUrl: https://admin:hunter2@jrs.example.com/jasperserver-pro\n",
+        StandardCharsets.UTF_8);
+
+    assertThatThrownBy(() -> loader.load(file, Map.of(), Map.of()))
+        .isInstanceOf(ConfigException.class)
+        .hasMessageContaining("server.baseUrl")
+        .hasMessageContaining("server.auth")
+        .hasMessageNotContaining("hunter2");
+    assertThatThrownBy(
+            () -> loader.fileWith(file, "server.baseUrl", "http://u:p%20w@x:8080/jasperserver"))
+        .isInstanceOf(ConfigException.class)
+        .hasMessageNotContaining("p%20w");
+  }
+
   /** Issue #63: init applies the operator's edits the way --set applies an override. */
   @Test
   void should_apply_and_coerce_overrides_on_a_config_when_values_are_valid() {
