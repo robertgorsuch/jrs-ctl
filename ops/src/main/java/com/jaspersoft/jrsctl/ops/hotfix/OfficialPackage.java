@@ -445,7 +445,7 @@ final class OfficialPackage {
     } catch (IOException e) {
       throw new UncheckedIOException("cannot list " + directory, e);
     }
-    return out;
+    return List.copyOf(out);
   }
 
   /** Warnings about files that usually hold site settings and are about to be replaced. */

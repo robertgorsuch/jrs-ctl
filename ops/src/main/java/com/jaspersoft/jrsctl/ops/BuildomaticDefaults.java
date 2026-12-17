@@ -8,6 +8,7 @@ import com.jaspersoft.jrsctl.ops.init.DefaultMasterProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -100,7 +101,7 @@ public final class BuildomaticDefaults {
         out);
     compare("database.url", db.url(), m.jdbcUrl(), out);
     compare("database.username", db.username(), m.dbUsername(), out);
-    return out;
+    return Collections.unmodifiableMap(out);
   }
 
   private record Master(DefaultMasterProperties properties, Path file) {}

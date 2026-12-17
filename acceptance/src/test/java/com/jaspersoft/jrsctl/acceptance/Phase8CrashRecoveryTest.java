@@ -488,7 +488,7 @@ class Phase8CrashRecoveryTest {
     }
     List<JsonNode> rows = new ArrayList<>();
     JSON.readTree(list.stdout()).forEach(rows::add);
-    return rows;
+    return List.copyOf(rows);
   }
 
   private static List<String> pendingRuns(Fixture f) throws Exception {
@@ -529,7 +529,7 @@ class Phase8CrashRecoveryTest {
     }
     List<JsonNode> rows = new ArrayList<>();
     JSON.readTree(show.stdout()).path("transitions").forEach(rows::add);
-    return rows;
+    return List.copyOf(rows);
   }
 
   private static long runningCount(Fixture f, String runId, String stepId) throws Exception {

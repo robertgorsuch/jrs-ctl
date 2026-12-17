@@ -134,6 +134,6 @@ final class ContentVerification {
         out.add(new Difference(uri, "input controls"));
       }
     }
-    return out;
+    return List.copyOf(out);
   }
 }

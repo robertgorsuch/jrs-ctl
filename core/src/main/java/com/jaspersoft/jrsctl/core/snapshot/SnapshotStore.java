@@ -199,7 +199,7 @@ public final class SnapshotStore {
     List<Snapshot> found = new ArrayList<>();
     Path root = home.snapshots();
     if (!Files.isDirectory(root)) {
-      return found;
+      return List.of();
     }
     for (Path runDir : subdirectories(root)) {
       for (Path stepDir : subdirectories(runDir)) {

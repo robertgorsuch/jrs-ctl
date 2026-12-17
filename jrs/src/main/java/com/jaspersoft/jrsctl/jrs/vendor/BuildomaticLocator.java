@@ -282,7 +282,7 @@ public final class BuildomaticLocator {
       return List.of();
     }
     out.sort(null);
-    return out;
+    return List.copyOf(out);
   }
 
   private boolean looksInstalled(Path dir) {
