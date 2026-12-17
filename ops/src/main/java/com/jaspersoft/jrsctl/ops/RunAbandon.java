@@ -196,6 +196,6 @@ public final class RunAbandon {
       // an unreadable stored plan only loses the "not started" list
       return List.of();
     }
-    return ids;
+    return List.copyOf(ids);
   }
 }

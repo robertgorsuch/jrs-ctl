@@ -329,7 +329,7 @@ public final class RetentionPruner {
         Trees.deleteRecursively(entry);
       }
     }
-    return removed;
+    return List.copyOf(removed);
   }
 
   /**
@@ -365,7 +365,7 @@ public final class RetentionPruner {
         Files.deleteIfExists(entry);
       }
     }
-    return removed;
+    return List.copyOf(removed);
   }
 
   private static boolean isProtected(String runId, Set<String> protectedRuns) {

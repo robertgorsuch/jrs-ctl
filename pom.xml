@@ -44,11 +44,11 @@
 
     <!-- Runtime dependencies (spec §13.3 approved list) -->
     <picocli.version>4.7.7</picocli.version>
-    <jackson.version>2.23.0</jackson.version>
+    <jackson.version>2.23.1</jackson.version>
     <slf4j.version>2.0.20</slf4j.version>
     <logback.version>1.6.8</logback.version>
     <logstash-logback.version>7.4</logstash-logback.version>
-    <sqlite-jdbc.version>3.54.1.0</sqlite-jdbc.version>
+    <sqlite-jdbc.version>3.55.0.0</sqlite-jdbc.version>
     <json-schema-validator.version>1.5.9</json-schema-validator.version>
     <commons-compress.version>1.28.0</commons-compress.version>
     <!-- transitive through commons-compress; pinned so the SBOM never carries an old lang3 -->
@@ -65,7 +65,7 @@
     <mockito.version>5.25.0</mockito.version>
 
     <!-- Build plugins -->
-    <errorprone.version>2.53.0</errorprone.version>
+    <errorprone.version>2.54.0</errorprone.version>
     <google-java-format.version>1.22.0</google-java-format.version>
     <spotless.version>2.46.1</spotless.version>
     <surefire.version>3.2.5</surefire.version>
@@ -78,7 +78,7 @@
          their own minimum (roadmap item 18). -->
     <jacoco.line.minimum>0.00</jacoco.line.minimum>
     <!-- 9.2.0 (2024) cannot reach today's NVD even with an API key (403); 13.0.0 can. -->
-    <dependency-check.version>13.0.0</dependency-check.version>
+    <dependency-check.version>13.1.0</dependency-check.version>
 
     <!-- Tests tagged with these JUnit tags are release gates, not phase gates (spec §0 rule 10) -->
     <excluded.groups>needs-jrs,needs-docker</excluded.groups>
@@ -140,8 +140,8 @@
            test-only: handlebars 4.5 removed helper.NumberHelper, which WireMock 3.13.2 loads, so
            handlebars stays at WireMock's 4.3.1; and the Jetty 11 fixes were never published to
            Maven Central, so Jetty stays at 11.0.26. WireMock 4 (Jetty 12) is still a beta. -->
-      <dependency><groupId>org.apache.httpcomponents.client5</groupId><artifactId>httpclient5</artifactId><version>5.6.5</version></dependency>
-      <dependency><groupId>org.apache.httpcomponents.core5</groupId><artifactId>httpcore5</artifactId><version>5.5</version></dependency>
+      <dependency><groupId>org.apache.httpcomponents.client5</groupId><artifactId>httpclient5</artifactId><version>5.7</version></dependency>
+      <dependency><groupId>org.apache.httpcomponents.core5</groupId><artifactId>httpcore5</artifactId><version>5.5.1</version></dependency>
       <dependency><groupId>org.apache.httpcomponents.core5</groupId><artifactId>httpcore5-h2</artifactId><version>5.5.1</version></dependency>
       <dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>33.8.0-jre</version></dependency>
       <dependency><groupId>org.wiremock</groupId><artifactId>wiremock</artifactId><version>${wiremock.version}</version></dependency>
