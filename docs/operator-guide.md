@@ -786,6 +786,15 @@ Removes the redirect `home set` wrote, so the home it was written in is used aga
 - **Exit codes:** 0 (also when there is no redirect); **2** as for `set`.
 - **Flags:** `--force`; `--json` — as for `set`.
 
+### `jrsctl home harden [--json]`
+
+Makes an existing jrsctl home, and its `keys/trusted` folder, private to the folder's owner, as jrsctl makes a home it creates (#531). Since 3.0.0 every other command refuses a home that accounts other than its owner, SYSTEM and Administrators may write to (exit 2): typically `C:\ProgramData\jrsctl` created by jrsctl 2.x, which inherits the Users group's write access, or a Linux home that a umask of 002 left at 0775. This command does not need the home to pass that check first. On Windows run it from an elevated prompt.
+
+- **Mutates:** the access rules of the home and of `keys/trusted`, and only when another account may write to them. On Windows the access list becomes a protected one that grants only the owner, inherited by everything below; on Linux the mode becomes `rwx------`. Other accounts lose access, including SYSTEM and Administrators on Windows (an administrator can still take ownership).
+- **Rollback:** none; restore the earlier access rules by hand if another account must use the home.
+- **Exit codes:** 0 (also when the home does not exist yet, or is already private); **2** when the rules cannot be changed (not elevated, not the owner) or a folder is still writable by others afterwards.
+- **Flags:** `--json`: `{home, exists, owner, changed}`, where `changed` lists the folders that were restricted.
+
 ### `jrsctl keys list [--json]`
 
 The trusted key ring for bundle signatures (`keys/trusted/`): name, fingerprint (first 16 hex of the key's SHA-256) and origin. The Jaspersoft hotfix key (`jaspersoft-hotfix`) is bundled with the tool, listed as such, and cannot be replaced or removed; `keys remove jaspersoft-hotfix --revoke` stops this installation trusting it. The release key is not listed: it is never trusted for bundles.
@@ -919,7 +928,7 @@ It reads `JRSCTL_JAVA_OPTS` like `bin\jrsctl.cmd`. Starting the bundled runtime 
 | `js-export` or `js-import` waits minutes, then `Access is denied` and `=1-4* was unexpected at this time` (Windows) | the vendor date and time helpers start Registry Editor, which needs elevation for an administrator account under UAC | run the command from an elevated window |
 | `vendor` FAIL `more than one installed buildomatic directory found` | discovery matched two installed trees | set `server.buildomaticDir` to the one this server was installed from |
 | `secret file ... is readable by other users` (exit 2) | a `file:` secret is not owner-only | `chmod 600` on Linux; on Windows remove ACL entries other than the owner, SYSTEM and Administrators |
-| `... can be written by accounts other than its owner` (exit 2) | the jrsctl home, or its `keys/trusted` folder, may be written by another account, which could add a trusted signing key or redirect the home | `chmod go-w <dir>` (or `chmod 700`) on Linux; on Windows remove write grants for accounts other than yours, SYSTEM and Administrators (`icacls <dir> /inheritance:r /grant:r "%USERNAME%":(OI)(CI)F`); or use another home with `--home` |
+| `... can be written by accounts other than its owner` (exit 2) | the jrsctl home, or its `keys/trusted` folder, may be written by another account, which could add a trusted signing key or redirect the home. A home created by jrsctl 2.x under `C:\ProgramData` inherits the Users group's write access | `jrsctl home harden` (elevated on Windows; add the same `--home` if you gave one). By hand on Linux: `chmod 700 <dir>` as its owner. By hand on Windows, the command the message prints: it keeps the folder's owner, SYSTEM and Administrators and removes Users, Authenticated Users and Everyone. Or use another home with `--home` |
 | `passphrase does not unlock secrets.enc ...` / `no passphrase available` (exit 2) | wrong passphrase, store copied from another host, or nothing supplied non-interactively | set `JRSCTL_PASSPHRASE` or pass `--passphrase-file`; recreate the store if the host was renamed |
 | `server` FAIL in doctor, `connection refused` (exit 2) | the server is down or `server.baseUrl` is wrong | start the server or fix `server.baseUrl`; check proxies and `network.mode` |
 | `compat` FAIL (exit 6) | the server version/edition is outside the compatibility matrix | use a supported version, or `--allow-unsupported` for diagnostics only |

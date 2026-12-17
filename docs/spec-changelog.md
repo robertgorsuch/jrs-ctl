@@ -1,5 +1,10 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-17 (`jrsctl home harden`; the writable-home remediation; #531)
+
+- §5.1: `jrsctl home harden [--json]` makes an existing home and its `keys/trusted` folder private to the folder's owner, as a new home is made (`OwnerOnlyFiles.restrictDirectoryToOwner`). It reads the result back with the refusal's own test and exits 2 when a folder is still writable by others. It does not open the home through the refusal, so it can repair a home made by jrsctl 2.x.
+- The refusal of a writable home names `jrsctl home harden`. Its manual Windows command now grants the folder's owner (the account the check accepts) with SYSTEM and Administrators, removes Users, Authenticated Users and Everyone, and quotes every argument so cmd and PowerShell run it alike. The 3.0.0 text granted `%USERNAME%`, which PowerShell does not expand and the check does not accept unless that account owns the folder, and it dropped SYSTEM and Administrators.
+
 ## Draft 1.2 amendment — 2026-12-17 (disclaimer; no company name or copyright)
 
 - Header: the spec's owner is the jrsctl maintainer, not Jaspersoft Product Management.

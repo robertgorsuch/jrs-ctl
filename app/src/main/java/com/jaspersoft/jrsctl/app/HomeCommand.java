@@ -4,6 +4,7 @@ import com.jaspersoft.jrsctl.core.JrsctlHome;
 import com.jaspersoft.jrsctl.core.platform.DefaultHome;
 import com.jaspersoft.jrsctl.core.platform.DiskSpace;
 import com.jaspersoft.jrsctl.core.platform.HomeRedirect;
+import com.jaspersoft.jrsctl.core.platform.Platform;
 import com.jaspersoft.jrsctl.core.platform.Platforms;
 import com.jaspersoft.jrsctl.core.platform.UserPaths;
 import com.jaspersoft.jrsctl.core.state.StateStore;
@@ -30,15 +31,16 @@ import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code jrsctl home show|set|reset} (field test 3, ADR-0041): where jrsctl keeps its state, and
- * pointing it at a bigger volume. Invariants: the redirect lives in the home that would otherwise
- * be used ({@code --home}, else {@code JRSCTL_HOME}, else the platform default), so every operator
- * who reaches that home follows it; nothing here needs a configuration, a server or the state store
- * of the new home, so it works on a host that has run out of space; {@code set} and {@code reset}
- * refuse, unless {@code --force}, while the home being left still holds what a later rollback or
- * recovery needs (installed hotfixes, registered customizations, runs pending recovery), because
- * the state store records those by absolute path and they would stay behind; the redirect file is
- * replaced atomically where the file system allows it.
+ * {@code jrsctl home show|set|reset|harden} (field test 3, ADR-0041, #531): where jrsctl keeps its
+ * state, pointing it at a bigger volume, and making an existing home private to its owner.
+ * Invariants: the redirect lives in the home that would otherwise be used ({@code --home}, else
+ * {@code JRSCTL_HOME}, else the platform default), so every operator who reaches that home follows
+ * it; nothing here needs a configuration, a server or the state store of the new home, so it works
+ * on a host that has run out of space; {@code set} and {@code reset} refuse, unless {@code
+ * --force}, while the home being left still holds what a later rollback or recovery needs
+ * (installed hotfixes, registered customizations, runs pending recovery), because the state store
+ * records those by absolute path and they would stay behind; the redirect file is replaced
+ * atomically where the file system allows it.
  */
 @Command(
     name = "home",
@@ -46,7 +48,12 @@ import picocli.CommandLine.Spec;
     exitCodeOnInvalidInput = ExitCodes.USAGE,
     description =
         "Show where jrsctl keeps its state, backups and logs, and move it to another directory.",
-    subcommands = {HomeCommand.Show.class, HomeCommand.Set.class, HomeCommand.Reset.class})
+    subcommands = {
+      HomeCommand.Show.class,
+      HomeCommand.Set.class,
+      HomeCommand.Reset.class,
+      HomeCommand.Harden.class
+    })
 final class HomeCommand implements Runnable {
 
   @Spec CommandSpec spec;
@@ -314,6 +321,109 @@ final class HomeCommand implements Runnable {
       }
       return report(out, global, w, w.base(), kept.isPresent());
     }
+  }
+
+  /**
+   * {@code jrsctl home harden [--json]} (#531): makes an existing home, and its {@code
+   * keys/trusted} folder, private to the folder's owner, as jrsctl makes a home it creates. A home
+   * made by jrsctl 2.x, or one under {@code C:\ProgramData} that inherits the Users group's write
+   * access, is refused by every other command since 3.0.0 (GHSA-prvv); this command does not open
+   * the home through that check, so it can repair one. Invariants: only folders another account may
+   * write to are changed; the access list is read back with the same test the refusal uses, and a
+   * folder that is still open fails the command with exit 2.
+   */
+  @Command(
+      name = "harden",
+      mixinStandardHelpOptions = true,
+      exitCodeOnInvalidInput = ExitCodes.USAGE,
+      description =
+          "Make the jrsctl home and its keys/trusted folder private to their owner, as jrsctl"
+              + " makes a new home, so a home that other accounts can write to is accepted again.")
+  static final class Harden implements Callable<Integer> {
+
+    @Spec CommandSpec spec;
+    @Mixin GlobalOptions global;
+
+    @Override
+    public Integer call() {
+      PrintWriter out = spec.commandLine().getOut();
+      PrintWriter err = spec.commandLine().getErr();
+      Where w = where(global, Env.vars());
+      Path home = w.home();
+      if (!Files.isDirectory(home)) {
+        return hardenReport(out, global, home, "", List.of(), false);
+      }
+      Platform platform = Platforms.detect();
+      Path trusted = new JrsctlHome(home).trustedKeys();
+      String owner;
+      List<Path> changed = new ArrayList<>();
+      try {
+        owner = platform.files().capturePermissions(home).owner();
+        // the home first: keys/trusted inherits from it, so it is often private afterwards
+        for (Path dir : List.of(home, trusted)) {
+          if (Files.isDirectory(dir) && platform.files().isWritableByOthers(dir)) {
+            OwnerOnlyFiles.restrictDirectoryToOwner(platform, dir);
+            changed.add(dir);
+          }
+        }
+        for (Path dir : List.of(home, trusted)) {
+          if (Files.isDirectory(dir) && platform.files().isWritableByOthers(dir)) {
+            throw new IOException(dir + " can still be written by accounts other than its owner");
+          }
+        }
+      } catch (IOException | RuntimeException e) {
+        return ExitCodes.fail(
+            out,
+            err,
+            global.json(),
+            ExitCodes.PRECHECK_FAILED,
+            "cannot make " + home + " private to its owner: " + e.getMessage(),
+            Optional.of(
+                platform.os() == Platform.OsFamily.WINDOWS
+                    ? "run it from an elevated prompt, as the folder's owner or an administrator"
+                    : "run it as the folder's owner or as root"));
+      }
+      return hardenReport(out, global, home, owner, changed, true);
+    }
+  }
+
+  private static int hardenReport(
+      PrintWriter out,
+      GlobalOptions global,
+      Path home,
+      String owner,
+      List<Path> changed,
+      boolean exists) {
+    if (global.json()) {
+      Map<String, Object> doc = new LinkedHashMap<>();
+      doc.put("home", home.toString());
+      doc.put("exists", exists);
+      doc.put("owner", owner);
+      doc.put("changed", changed.stream().map(Path::toString).toList());
+      JsonOut.print(out, doc);
+      return ExitCodes.SUCCESS;
+    }
+    if (!exists) {
+      out.println(
+          "jrsctl home "
+              + home
+              + " does not exist yet; jrsctl creates it private to its owner. Nothing changed");
+    } else if (changed.isEmpty()) {
+      out.println(
+          "jrsctl home "
+              + home
+              + " is already private to its owner "
+              + owner
+              + "; nothing changed");
+    } else {
+      out.println("jrsctl home " + home + " is now private to its owner " + owner + ":");
+      changed.forEach(dir -> out.println("  restricted " + dir));
+      out.println(
+          "  other accounts lost access to it; on Windows an administrator can still take"
+              + " ownership");
+    }
+    out.flush();
+    return ExitCodes.SUCCESS;
   }
 
   private static int report(

@@ -525,6 +525,13 @@ final class HelpExamples {
         List.of(
             new Example("Go back to the home the redirect was written in", "jrsctl home reset")));
     m.put(
+        "home harden",
+        List.of(
+            new Example(
+                "Make a home that other accounts can write to private to its owner again (run it"
+                    + " elevated on Windows)",
+                "jrsctl home harden")));
+    m.put(
         "keys list",
         List.of(new Example("Show the keys trusted to sign hotfixes", "jrsctl keys list")));
     m.put(
