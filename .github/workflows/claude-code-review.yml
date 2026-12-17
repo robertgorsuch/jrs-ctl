@@ -32,28 +32,40 @@ jobs:
         with:
           fetch-depth: 1
 
-      # GHSA-mp7v group 249: the plugin marketplace is fetched at a fixed commit and loaded from a
-      # local path, so an upstream change (or compromise) does not run here until this pin moves.
-      # The action takes no ref for a marketplace URL, but it accepts an absolute local path.
-      # To update: set MARKETPLACE_SHA to a reviewed commit of anthropics/claude-code.
-      - name: Fetch the review plugin marketplace at a pinned commit
+      # GHSA-mp7v group 249: the review plugin's own code is fetched at a fixed commit of
+      # anthropics/claude-plugins-official and loaded from a local marketplace, so an upstream change
+      # (or compromise) does not run here until this pin moves. Pinning anthropics/claude-code's
+      # marketplace is not enough: its code-review entry points at claude-plugins-official's main.
+      # The local marketplace needs its own name: Claude Code reserves 'claude-code-plugins' for
+      # sources fetched from the anthropics organization.
+      # To update: set PLUGINS_SHA to a reviewed commit of anthropics/claude-plugins-official.
+      - name: Fetch the review plugin at a pinned commit
         env:
-          MARKETPLACE_SHA: ead3b679b2f31d4f5387f7fb054571ed2e4c9d66
+          PLUGINS_SHA: 03ee161f621d745fa84a4b88e935cebdbf446fd3
         run: |
           set -eu
-          dir="$RUNNER_TEMP/claude-code-marketplace"
+          dir="$RUNNER_TEMP/review-marketplace"
           git init -q "$dir"
-          git -C "$dir" fetch -q --depth 1 https://github.com/anthropics/claude-code.git "$MARKETPLACE_SHA"
+          git -C "$dir" fetch -q --depth 1 https://github.com/anthropics/claude-plugins-official.git "$PLUGINS_SHA"
           git -C "$dir" checkout -q --detach FETCH_HEAD
-          test "$(git -C "$dir" rev-parse HEAD)" = "$MARKETPLACE_SHA"
+          test "$(git -C "$dir" rev-parse HEAD)" = "$PLUGINS_SHA"
+          test -f "$dir/plugins/code-review/.claude-plugin/plugin.json"
+          mkdir -p "$dir/.claude-plugin"
+          cat > "$dir/.claude-plugin/marketplace.json" <<'JSON'
+          {
+            "name": "jrsctl-review",
+            "owner": { "name": "jrsctl CI" },
+            "plugins": [{ "name": "code-review", "source": "./plugins/code-review" }]
+          }
+          JSON
 
       - name: Run Claude Code Review
         id: claude-review
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          plugin_marketplaces: ${{ runner.temp }}/claude-code-marketplace
-          plugins: 'code-review@claude-code-plugins'
+          plugin_marketplaces: ${{ runner.temp }}/review-marketplace
+          plugins: 'code-review@jrsctl-review'
           prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
           claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
