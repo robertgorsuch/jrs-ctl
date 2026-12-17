@@ -1,5 +1,9 @@
 # jrsctl spec changelog
 
+## Draft 1.2 amendment — 2026-12-16 (review plugin pinned at its own source; GHSA-mp7v group 249, correction)
+
+- The previous entry pinned `anthropics/claude-code`'s marketplace, but its `code-review` entry points at `anthropics/claude-plugins-official` on `main`, so the plugin code was not pinned; and Claude Code refused the local copy because `claude-code-plugins` is a reserved marketplace name, which failed every review run. The workflow now fetches `claude-plugins-official` at a fixed commit and loads `code-review` from a local marketplace named `jrsctl-review`.
+
 ## Draft 1.2 amendment — 2026-12-16 (recursive delete, path matching and vendor arguments; GHSA-qm83 groups 47, 48, 107)
 
 - Recursive deletes (staging, snapshots, bundles, archives, the Tomcat cache clear, rendered configuration copies) remove an NTFS junction as a link and never empty the folder it points at.
