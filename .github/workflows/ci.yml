@@ -68,7 +68,9 @@ jobs:
   build:
     name: build+unit+acceptance (${{ matrix.os }})
     needs: changes
-    runs-on: ${{ matrix.os }}
+    # The Linux leg runs on the Namespace profile (as every other Linux job does); the matrix keeps
+    # the ubuntu-latest label so the check name stays the same. Windows stays GitHub-hosted.
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && 'namespace-profile-jrsctl' || matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -242,7 +244,8 @@ jobs:
 
   package:
     name: package (jlink image, archive, SBOM, portable smoke) (${{ matrix.platform }})
-    runs-on: ${{ matrix.os }}
+    # linux-x64 on the Namespace profile, windows-x64 GitHub-hosted (see the build job)
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && 'namespace-profile-jrsctl' || matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
