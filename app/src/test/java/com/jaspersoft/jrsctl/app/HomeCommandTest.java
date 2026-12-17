@@ -133,4 +133,64 @@ class HomeCommandTest {
     assertThat(inside.code()).isEqualTo(ExitCodes.USAGE);
     assertThat(HomeRedirect.file(small)).doesNotExist();
   }
+
+  /** #531: there is nothing to harden before the first command creates the home. */
+  @Test
+  void should_change_nothing_when_the_home_to_harden_does_not_exist() throws Exception {
+    Path missing = tmp.resolve("missing");
+
+    InitCommandTest.Run harden =
+        InitCommandTest.run("home", "harden", "--json", "--home", missing.toString());
+
+    assertThat(harden.code()).as(harden.out() + harden.err()).isZero();
+    JsonNode doc = Json.mapper().readTree(harden.out());
+    assertThat(doc.get("exists").asBoolean()).isFalse();
+    assertThat(doc.get("changed")).isEmpty();
+    assertThat(missing).doesNotExist();
+  }
+
+  /** #531: a home jrsctl created is already private, so hardening it changes nothing. */
+  @Test
+  void should_change_nothing_when_the_home_is_already_private() throws Exception {
+    Path home = tmp.resolve("private");
+    Bootstrap.createHome(
+        com.jaspersoft.jrsctl.core.platform.Platforms.detect(
+            com.jaspersoft.jrsctl.core.platform.OperatorPrompt.nonInteractive()),
+        new com.jaspersoft.jrsctl.core.JrsctlHome(home));
+
+    InitCommandTest.Run harden = InitCommandTest.run("home", "harden", "--home", home.toString());
+
+    assertThat(harden.code()).as(harden.out() + harden.err()).isZero();
+    assertThat(harden.out()).contains("already private to its owner").contains("nothing changed");
+  }
+
+  /**
+   * #531: a Linux home a umask of 002 left group-writable, with a world-writable keys/trusted, is
+   * made private by {@code home harden} and accepted again by every other command.
+   */
+  @Test
+  void should_make_a_group_writable_home_private_when_it_is_hardened() throws Exception {
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
+        "POSIX modes; the Windows case is in BootstrapHomeTest");
+    Path home = Files.createDirectories(tmp.resolve("shared"));
+    com.jaspersoft.jrsctl.core.JrsctlHome h = new com.jaspersoft.jrsctl.core.JrsctlHome(home);
+    Files.createDirectories(h.trustedKeys());
+    Files.setPosixFilePermissions(
+        home, java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxr-x"));
+    Files.setPosixFilePermissions(
+        h.trustedKeys(), java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxrwx"));
+    com.jaspersoft.jrsctl.core.platform.Platform platform =
+        com.jaspersoft.jrsctl.core.platform.Platforms.detect(
+            com.jaspersoft.jrsctl.core.platform.OperatorPrompt.nonInteractive());
+
+    InitCommandTest.Run harden =
+        InitCommandTest.run("home", "harden", "--json", "--home", home.toString());
+
+    assertThat(harden.code()).as(harden.out() + harden.err()).isZero();
+    assertThat(Json.mapper().readTree(harden.out()).get("changed")).isNotEmpty();
+    assertThat(platform.files().isWritableByOthers(home)).isFalse();
+    assertThat(platform.files().isWritableByOthers(h.trustedKeys())).isFalse();
+    Bootstrap.createHome(platform, h);
+  }
 }

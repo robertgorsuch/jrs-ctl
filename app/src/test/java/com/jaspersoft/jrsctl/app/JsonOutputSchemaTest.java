@@ -1739,6 +1739,12 @@ class JsonOutputSchemaTest {
             }));
     s.add(
         of(
+            "home harden",
+            "home harden",
+            0,
+            dir -> run("home", "harden", "--json", "--home", emptyHome(dir).toString())));
+    s.add(
+        of(
             "keys list",
             "keys list",
             0,

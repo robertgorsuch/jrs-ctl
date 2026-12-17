@@ -202,15 +202,41 @@ final class Bootstrap implements AutoCloseable {
           dir.toAbsolutePath()
               + " can be written by accounts other than its owner; they could add a key jrsctl"
               + " trusts or redirect its state",
-          platform.os() == Platform.OsFamily.WINDOWS
-              ? "restrict it to your account, SYSTEM and Administrators (icacls \""
-                  + dir.toAbsolutePath()
-                  + "\" /inheritance:r /grant:r \"%USERNAME%\":(OI)(CI)F), or choose another home"
-                  + " with --home; nothing was changed"
-              : "chmod go-w \""
-                  + dir.toAbsolutePath()
-                  + "\" (or chmod 700), or choose another home with --home; nothing was changed");
+          remediation(platform, dir));
     }
+  }
+
+  /**
+   * #531: the way out of {@link #refuseWritableByOthers}. {@code jrsctl home harden} applies the
+   * same owner-only rules jrsctl gives a new home. The manual alternative grants the folder's
+   * owner, the account the check accepts (with SYSTEM and Administrators), removes the broad groups
+   * an explicit entry may name ({@code /inheritance:r} drops only inherited ones, {@code /grant:r}
+   * replaces only the named accounts), and quotes every argument so cmd and PowerShell run it
+   * alike.
+   */
+  static String remediation(Platform platform, java.nio.file.Path dir) {
+    String path = dir.toAbsolutePath().toString();
+    if (platform.os() != Platform.OsFamily.WINDOWS) {
+      return "run jrsctl home harden (with the same --home, if you gave one), or chmod 700 \""
+          + path
+          + "\" as its owner, or choose another home with --home; nothing was changed";
+    }
+    String owner;
+    try {
+      owner = platform.files().capturePermissions(dir).owner();
+    } catch (java.io.IOException | RuntimeException e) {
+      owner = "";
+    }
+    String grant = owner.isBlank() ? "<owner>" : owner;
+    return "from an elevated prompt run jrsctl home harden (with the same --home, if you gave one),"
+        + " or icacls \""
+        + path
+        + "\" /inheritance:r /grant:r \""
+        + grant
+        + ":(OI)(CI)F\" \"*S-1-5-18:(OI)(CI)F\" \"*S-1-5-32-544:(OI)(CI)F\" /remove:g \"*S-1-5-32-545\""
+        + " \"*S-1-5-11\" \"*S-1-1-0\" (keeps the owner, SYSTEM and Administrators; removes Users,"
+        + " Authenticated Users and Everyone, and any other account icacls still lists must go"
+        + " too), or choose another home with --home; nothing was changed";
   }
 
   /**

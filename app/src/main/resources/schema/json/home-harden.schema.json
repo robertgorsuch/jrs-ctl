@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jaspersoft.com/jrsctl/home-harden.schema.json",
+  "title": "jrsctl home harden --json (#531)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["home", "exists", "owner", "changed"],
+  "properties": {
+    "home": { "type": "string", "description": "The jrsctl home, after any redirect." },
+    "exists": { "type": "boolean", "description": "False when the home does not exist yet; nothing is changed then." },
+    "owner": { "type": "string", "description": "The account that owns the home and keeps access to it; empty when the home does not exist." },
+    "changed": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The folders made private to their owner (the home, its keys/trusted folder); empty when both already were."
+    }
+  }
+}

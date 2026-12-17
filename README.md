@@ -367,7 +367,7 @@ Settings, history and backups are kept in one folder, the **jrsctl home**:
 
 The main files are `config.yaml` (the settings `init` wrote), `snapshots\` (backups taken before each change) and `logs\jrsctl.log`. Passwords never appear in any of them. Back this folder up along with the server.
 
-`jrsctl home show` says where the home is, how much room its volume has and what uses it. If it sits on a small volume, `jrsctl home set <dir>` moves it to a bigger one for everyone who uses this machine's jrsctl (`jrsctl home reset` undoes it); `--home <dir>` or the `JRSCTL_HOME` variable choose a home for one command or one shell.
+`jrsctl home show` says where the home is, how much room its volume has and what uses it. If it sits on a small volume, `jrsctl home set <dir>` moves it to a bigger one for everyone who uses this machine's jrsctl (`jrsctl home reset` undoes it); `--home <dir>` or the `JRSCTL_HOME` variable choose a home for one command or one shell. If jrsctl refuses a home because other accounts can write to it (for example `C:\ProgramData\jrsctl` made by an older version), `jrsctl home harden` makes it private to its owner again; on Windows run it elevated.
 
 ### Checking your download
 

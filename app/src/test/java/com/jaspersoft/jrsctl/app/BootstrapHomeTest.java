@@ -92,6 +92,57 @@ class BootstrapHomeTest {
         .hasMessageContaining(home.trustedKeys().toAbsolutePath().toString());
   }
 
+  /**
+   * #531: the refusal names {@code jrsctl home harden}, and its manual alternative grants the
+   * folder's owner (the account the check accepts) with every argument quoted, so cmd and
+   * PowerShell run it alike; it no longer grants {@code %USERNAME%}.
+   */
+  @Test
+  void should_name_home_harden_and_the_folder_owner_when_it_refuses_a_home(@TempDir Path dir)
+      throws IOException {
+    Path root = Files.createDirectories(dir.resolve("shared"));
+    Bootstrap.createHome(platform, new JrsctlHome(root));
+    grantUsersWrite(root);
+    String owner = platform.files().capturePermissions(root).owner();
+
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> Bootstrap.createHome(platform, new JrsctlHome(root)))
+        .isInstanceOfSatisfying(
+            com.jaspersoft.jrsctl.core.config.ConfigException.class,
+            e ->
+                assertThat(e.remediation())
+                    .contains("jrsctl home harden")
+                    .contains("\"" + owner + ":(OI)(CI)F\"")
+                    .contains("\"*S-1-5-18:(OI)(CI)F\"")
+                    .contains("\"*S-1-5-32-544:(OI)(CI)F\"")
+                    .contains("/remove:g \"*S-1-5-32-545\"")
+                    .doesNotContain("%USERNAME%"));
+  }
+
+  /**
+   * #531: a home that the Users group may write to, with a keys/trusted folder that has its own
+   * "Users may write" entry, is made owner-only by {@code home harden} and then accepted.
+   */
+  @Test
+  void should_accept_a_refused_home_again_after_it_is_hardened(@TempDir Path dir)
+      throws IOException {
+    Path root = Files.createDirectories(dir.resolve("shared"));
+    JrsctlHome home = new JrsctlHome(root);
+    Files.createDirectories(home.trustedKeys());
+    grantUsersWrite(root);
+    grantUsersWrite(home.trustedKeys());
+    assertThat(platform.files().isWritableByOthers(root)).isTrue();
+
+    InitCommandTest.Run harden = InitCommandTest.run("home", "harden", "--home", root.toString());
+
+    assertThat(harden.code()).as(harden.out() + harden.err()).isZero();
+    assertThat(harden.out()).contains("is now private to its owner");
+    assertThat(platform.files().isWritableByOthers(root)).isFalse();
+    assertThat(platform.files().isWritableByOthers(home.trustedKeys())).isFalse();
+    assertThat(icacls(root)).noneMatch(line -> line.contains("(I)"));
+    Bootstrap.createHome(platform, home);
+  }
+
   /** Adds an explicit "Users may write" entry, by the group's well-known SID. */
   private void grantUsersWrite(Path path) {
     ProcessRunner.Result result =
