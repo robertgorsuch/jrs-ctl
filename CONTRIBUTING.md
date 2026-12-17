@@ -152,8 +152,10 @@ The pom stays at a `-SNAPSHOT` version on `main`; a release is a tag, never a ve
 hand. The only hand bump is the move to the next `-SNAPSHOT` after a tag (step 6).
 
 1. Make sure `main` is green in CI on both operating systems and the dependency audit passed.
-2. Bump `project.build.outputTimestamp` in the root pom to the release date (reproducible archives),
-   commit, push, wait for green.
+2. Open a release-prep pull request: `docs/releases/vX.Y.Z.md` (every claim in it checked, anything
+   not run against a live server listed under "Known limitations"), the version in `README.md` and
+   `SECURITY.md`, and `project.build.outputTimestamp` in the root pom set to the release date
+   (reproducible archives). Merge it, wait for green.
 3. Tag the commit `vX.Y.Z` (or `vX.Y.Z-rc1` for a pre-release) and push the tag.
 4. CI does the rest: every job runs `versions:set` from the tag, builds with the `release` profile
    (which refuses SNAPSHOT versions and SNAPSHOT dependencies), packages and smoke-tests both
