@@ -78,7 +78,7 @@
          their own minimum (roadmap item 18). -->
     <jacoco.line.minimum>0.00</jacoco.line.minimum>
     <!-- 9.2.0 (2024) cannot reach today's NVD even with an API key (403); 13.0.0 can. -->
-    <dependency-check.version>13.0.0</dependency-check.version>
+    <dependency-check.version>13.1.0</dependency-check.version>
 
     <!-- Tests tagged with these JUnit tags are release gates, not phase gates (spec §0 rule 10) -->
     <excluded.groups>needs-jrs,needs-docker</excluded.groups>
